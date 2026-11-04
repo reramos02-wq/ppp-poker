@@ -7,7 +7,7 @@ const src = [
   cut('function calcAvgStack', '// ── LOGO (vetorial)'),
 ].join('\n');
 const ctx = { DB: { players: [] }, ACTIVE_SEASON: '2026', console }; vm.createContext(ctx);
-vm.runInContext(src + `;this.f={parsePtNum,parseBRL,parseChips,getBuyinValues,calcArrecadado,calcPotFinal,calcTaxaFT,calcPotLiquido,calcPremiacao,calcKOFromEntries,calcKOEarnings,calcStaffPayouts,entradaJogador,getCashPlayerSaldo,getITMPercents,ITM_TABLE_NLH,ITM_TABLE_PKO}`, ctx);
+vm.runInContext(src + `;this.f={parsePtNum,parseBRL,parseChips,getBuyinValues,calcArrecadado,calcPotFinal,calcTaxaFT,calcPotLiquido,calcPremiacao,calcKOFromEntries,calcKOEarnings,calcStaffPayouts,entradaJogador,addonCount,getCashPlayerSaldo,getITMPercents,ITM_TABLE_NLH,ITM_TABLE_PKO}`, ctx);
 const f = ctx.f;
 // parser pt-BR
 assert.equal(f.parseBRL('R$ 100 (20k fichas)'), 100);
@@ -46,3 +46,15 @@ const staff = f.calcStaffPayouts(pko); assert.equal(staff.length, 2); assert.equ
 ctx.DB.players=[]; const cs = { id:'c', cashGame:{players:['a'], entries:{a:[{value:100},{value:50}]}, cashouts:{a:null}} };
 assert.equal(f.getCashPlayerSaldo(cs,'a'), null); cs.cashGame.cashouts.a = 400; assert.equal(f.getCashPlayerSaldo(cs,'a'), 250);
 console.log('FINANCEIRO OK');
+// add-on: NLH booleano, PKO quantidade (retrocompatível)
+{
+  const v = { buyin: 100, addon: 50 };
+  assert.equal(f.addonCount({ addon: true }), 1);
+  assert.equal(f.addonCount({ addon: false }), 0);
+  assert.equal(f.addonCount({ addon: 3 }), 3);
+  assert.equal(f.addonCount({}), 0);
+  const base = f.entradaJogador(v, { addon: false });
+  assert.equal(f.entradaJogador(v, { addon: true }) - base, 50);
+  assert.equal(f.entradaJogador(v, { addon: 3 }) - base, 150);
+}
+console.log('add-on ok');
