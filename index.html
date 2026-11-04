@@ -1424,6 +1424,32 @@ function stageStructText(s){
   return structToText(st, s.type, Number(s.finance&&s.finance.koPer)||DEFAULT_KO_PER_ENTRY);
 }
 // ── ESTRUTURA (fim) ──
+// ── Cartão "Estrutura do Torneio": Entradas (buy-in, rebuy, add-on) e Extras (time chip, bounty) ──
+function structCardHtml(s){
+  const T = stageStructText(s), esc = x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const F = "font-family:'Barlow Condensed',sans-serif";
+  const split = t => { const m = String(t).trim().match(/^(R\$\s*[\d.,]+)\s*(?:\((.*)\))?\s*$/); return m ? {v:m[1], d:m[2]||""} : null; };
+  const big = (v,d) => `<div style="${F};font-weight:800;font-size:22px;color:var(--yellow);line-height:1.1">${esc(v)}</div>${d?`<div style="${F};font-size:13px;color:#cfcfcc">${esc(d)}</div>`:""}`;
+  const right = t => { const p = split(t); return p ? big(p.v,p.d) : `<div style="${F};font-weight:700;font-size:16px;color:#fff">${esc(t)}</div>`; };
+  const item = (ico,name,body) => `<div style="display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;margin-bottom:8px">
+    <span style="font-size:18px">${ico}</span><span style="flex:1;font-size:15px;color:#fff">${name}</span><div style="text-align:right">${body}</div></div>`;
+  const sec = (t,first) => `<div style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;letter-spacing:3px;text-transform:uppercase;margin:${first?"0":"14px"} 0 6px;${F}">${t}<span style="flex:1;height:1px;background:var(--border)"></span></div>`;
+  let rebuyBody = "";
+  if(s.rebuy){
+    const parts = String(T.rebuy).split("/").map(x=>x.trim()), pp = parts.map(split);
+    if(pp.every(Boolean) && parts.length<=2){
+      rebuyBody = parts.map((_,i)=>`<div style="${F};font-size:13px;color:#cfcfcc"><span style="color:var(--muted);letter-spacing:1px;margin-right:6px">${i===0?"Simples":"Duplo"}</span><b style="color:var(--yellow);font-size:18px">${esc(pp[i].v)}</b> ${esc(pp[i].d)}</div>`).join("");
+    } else rebuyBody = right(T.rebuy);
+  }
+  const ko = s.type==="knockout";
+  const entradas = (s.buyin?item("💵","Buy-in",right(T.buyin)):"")+(s.rebuy?item("💸","Rebuy",rebuyBody):"")+(s.addon?item("💰","Add-on",right(T.addon)):"");
+  const koV = Number(s.finance&&s.finance.koValue)||DEFAULT_KO_VALUE, koN = Number(s.finance&&s.finance.koPer)||DEFAULT_KO_PER_ENTRY;
+  const extras = (s.timechip?item("⏳","Time Chip",right(T.timechip)):"")+(ko?item("🥊","Bounty (KO)",big(fmtBRL(koV),`por KO · ${koN} por entrada`)):"");
+  return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;margin-bottom:12px">
+    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;color:var(--yellow);text-transform:uppercase;margin-bottom:12px">Estrutura do Torneio</div>
+    ${entradas?sec("Entradas",true)+entradas:""}${extras?sec("Extras",!entradas)+extras:""}</div>`;
+}
+
 
 // Default blind structure (per level: sb, bb, ante, duration in seconds)
 // ante=0 means no ante; isBreak=true means it's a break period
@@ -5040,31 +5066,8 @@ function renderStageDetail(sid){
 
     ${s.status==="finished"&&(s.results||[]).length?`<button class="btn bo fw" data-recap-share="${s.id}" style="margin-bottom:12px;border-color:var(--yellow);color:var(--yellow)">Resumo da etapa</button>`:""}
 
-    <!-- Rules card (only if any rule exists) -->
-    ${s.buyin||s.rebuy||s.addon||s.timechip?`
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;margin-bottom:12px">
-      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;color:var(--yellow);text-transform:uppercase;margin-bottom:12px">Estrutura do Torneio</div>
-      ${s.buyin?`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1c1c1c">
-        <span style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px">💵 Buy-in</span>
-        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;color:#fff">${stageStructText(s).buyin}</span>
-      </div>`:""}
-      ${s.rebuy?`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1c1c1c">
-        <span style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px">💸 Rebuy</span>
-        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;color:#fff">${stageStructText(s).rebuy}</span>
-      </div>`:""}
-      ${s.addon?`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1c1c1c">
-        <span style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px">💰 Add-on</span>
-        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;color:#fff">${stageStructText(s).addon}</span>
-      </div>`:""}
-      ${s.timechip?`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
-        <span style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px">⏳ Time Chip</span>
-        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;color:#fff">${stageStructText(s).timechip}</span>
-      </div>`:""}
-      ${s.type==="knockout"?`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #1c1c1c">
-        <span style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px">🥊 Bounty (KO)</span>
-        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;color:#fff">${fmtBRL(Number(s.finance&&s.finance.koValue)||DEFAULT_KO_VALUE)} por KO · ${Number(s.finance&&s.finance.koPer)||DEFAULT_KO_PER_ENTRY} por entrada</span>
-      </div>`:""}
-    </div>`:""}
+    <!-- Estrutura do Torneio (Entradas / Extras) -->
+    ${s.buyin||s.rebuy||s.addon||s.timechip?structCardHtml(s):""}
 
     <!-- Admin Bar (inline, no admin panel needed) -->
     ${IS_ADMIN?`
