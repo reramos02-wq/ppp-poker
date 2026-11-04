@@ -1449,6 +1449,27 @@ function structCardHtml(s){
     <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;color:var(--yellow);text-transform:uppercase;margin-bottom:12px">Estrutura do Torneio</div>
     ${entradas?sec("Entradas",true)+entradas:""}${extras?sec("Extras",!entradas)+extras:""}</div>`;
 }
+// Versão do cartão de estrutura para a imagem de compartilhamento (cores fixas, sem variáveis CSS)
+function structShareHtml(s){
+  const T = stageStructText(s), esc = x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const F = "font-family:'Barlow Condensed',sans-serif";
+  const split = t => { const m = String(t).trim().match(/^(R\$\s*[\d.,]+)\s*(?:\((.*)\))?\s*$/); return m ? {v:m[1], d:m[2]||""} : null; };
+  const big = (v,d) => `<div style="${F};font-weight:800;font-size:16px;color:#F5A800;line-height:1.1">${esc(v)}</div>${d?`<div style="${F};font-size:11px;color:#cfcfcc">${esc(d)}</div>`:""}`;
+  const right = t => { const p = split(t); return p ? big(p.v,p.d) : `<div style="${F};font-weight:700;font-size:13px;color:#fff">${esc(t)}</div>`; };
+  const item = (ico,name,body) => `<div style="display:flex;align-items:center;gap:8px;background:#1f1f1f;border:1px solid #2e2e2e;border-radius:8px;padding:7px 10px;margin-bottom:5px"><span style="font-size:13px">${ico}</span><span style="flex:1;font-size:12px;color:#fff">${name}</span><div style="text-align:right">${body}</div></div>`;
+  const sec = (t,first) => `<div style="display:flex;align-items:center;gap:8px;color:#888;font-size:9px;letter-spacing:3px;text-transform:uppercase;margin:${first?"0":"9px"} 0 5px;${F}">${t}<span style="flex:1;height:1px;background:#2e2e2e"></span></div>`;
+  let reb = "";
+  if(s.rebuy){
+    const parts = String(T.rebuy).split("/").map(x=>x.trim()), pp = parts.map(split);
+    reb = (pp.every(Boolean) && parts.length<=2)
+      ? parts.map((_,i)=>`<div style="${F};font-size:11px;color:#cfcfcc"><span style="color:#888;letter-spacing:1px;margin-right:5px">${i===0?"Simples":"Duplo"}</span><b style="color:#F5A800;font-size:14px">${esc(pp[i].v)}</b> ${esc(pp[i].d)}</div>`).join("")
+      : right(T.rebuy);
+  }
+  const koV = Number(s.finance&&s.finance.koValue)||DEFAULT_KO_VALUE, koN = Number(s.finance&&s.finance.koPer)||DEFAULT_KO_PER_ENTRY;
+  const ent = (s.buyin?item("💵","Buy-in",right(T.buyin)):"")+(s.rebuy?item("💸","Rebuy",reb):"")+(s.addon?item("💰","Add-on",right(T.addon)):"");
+  const ext = (s.timechip?item("⏳","Time Chip",right(T.timechip)):"")+(s.type==="knockout"?item("🥊","Bounty (KO)",big(fmtBRL(koV),`por KO · ${koN} por entrada`)):"");
+  return `<div style="${F};font-weight:700;font-size:11px;color:#F5A800;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px">Estrutura do Torneio</div>${ent?sec("Entradas",true)+ent:""}${ext?sec("Extras",!ent)+ext:""}`;
+}
 
 
 // Default blind structure (per level: sb, bb, ante, duration in seconds)
@@ -2812,14 +2833,8 @@ function openShareModal(stage){
       if(stage.buyin||stage.rebuy||stage.addon||stage.timechip){
         const struct = document.createElement("div");
         struct.style.cssText = "padding:10px 22px;border-bottom:1px solid #222;";
-        struct.innerHTML = `
-          <div style="font-family:Arial,sans-serif;font-weight:700;font-size:10px;color:#F5A800;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px">ESTRUTURA</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;">
-            ${stage.buyin?`<div style="font-size:11px;color:#aaa">💵 Buy-in</div><div style="font-size:11px;color:#fff;text-align:right">${stageStructText(stage).buyin}</div>`:''}
-            ${stage.rebuy?`<div style="font-size:11px;color:#aaa">🔄 Rebuy</div><div style="font-size:11px;color:#fff;text-align:right">${stageStructText(stage).rebuy}</div>`:''}
-            ${stage.addon?`<div style="font-size:11px;color:#aaa">💰 Add-on</div><div style="font-size:11px;color:#fff;text-align:right">${stageStructText(stage).addon}</div>`:''}
-            ${stage.timechip?`<div style="font-size:11px;color:#aaa">⏳ Time Chip</div><div style="font-size:11px;color:#fff;text-align:right">${stageStructText(stage).timechip}</div>`:''}
-          </div>`;
+        struct.style.padding = "12px 22px 10px";
+        struct.innerHTML = structShareHtml(stage);
         el.appendChild(struct);
       }
 
