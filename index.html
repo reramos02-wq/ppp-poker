@@ -1781,6 +1781,8 @@ function getFTContribution(s){
 // NLH: POT FINAL − Taxa FT
 // PKO: POT FINAL − Taxa FT − KO Pool (calculado pelas entradas/rebuys, não pelos resultados)
 // ── CUSTOS DA TEMPORADA ── descontados do total do pote e redistribuídos na proporção entre todos os potes
+const RANK_CLOSE = {};   // ano -> {geral|nlholdem|knockout: {uid,name,nick,pts,at,by}}  (doc seasons/{ano}/meta/rankings)
+const RANK_KEYS = [["geral","🏅","Ranking Geral"],["nlholdem","🃏","NL Hold'em"],["knockout","🥊","PKO"]];
 const SEASON_COSTS = {};   // ano -> [{id,label,value}]  (doc seasons/{ano}/meta/finance)
 const seasonCosts = y => SEASON_COSTS[String(y)] || [];
 const seasonCostsTotal = y => seasonCosts(y).reduce((n,c)=>n+(Number(c.value)||0),0);
@@ -2392,6 +2394,7 @@ function v2Listen(user){
     push(onSnapshot(collection(db,"seasons",y,"stages"), snap=>{ const a=[]; snap.forEach(d=>a.push({...d.data(), id:d.id})); V2.stageBy[y] = a; v2Kick(user); }, e=>{ err("stages "+y)(e); if(y!==DATA_SEASON){ V2.stageBy[y] = V2.stageBy[y]||[]; v2Kick(user); } }));
     push(onSnapshot(collection(db,"seasons",y,"regs"), snap=>{ const a=[]; snap.forEach(d=>a.push(d.data())); V2.regsBy[y] = a; v2Kick(user); }, e=>{ err("regs "+y)(e); if(y!==DATA_SEASON){ V2.regsBy[y] = V2.regsBy[y]||[]; v2Kick(user); } }));
   });
+  v2Years().forEach(y=>{ push(onSnapshot(doc(db,"seasons",y,"meta","rankings"), snap=>{ RANK_CLOSE[y] = snap.exists() ? (snap.data().closed||{}) : {}; if(TAB==="ranking"||TAB==="home"||TAB==="hof"||(TAB==="admin"&&TOOLS_VIEW==="rk_close")) render(); }, e=>{ err("rankings "+y)(e); RANK_CLOSE[y] = RANK_CLOSE[y]||{}; })); });
   v2Years().forEach(y=>{ push(onSnapshot(doc(db,"seasons",y,"meta","finance"), snap=>{ SEASON_COSTS[y] = snap.exists() ? (snap.data().costs||[]) : []; if(TAB==="ranking"||TAB==="home") render(); }, e=>{ err("meta "+y)(e); SEASON_COSTS[y] = SEASON_COSTS[y]||[]; })); });
   // admins: config/admins (novo); enquanto ele não existir, vale a lista antiga em seasons/2026
   const mixAdmins = ()=>{ V2.admins = V2._adNew!=null ? V2._adNew : (V2._adOld||[]); V2.seasonLoaded = V2._adNewLoaded && V2._adOldLoaded; v2Kick(user); };
@@ -5358,13 +5361,17 @@ function trophyGameSvg(champs, kind){
   [pedW+30,pedW+70].forEach((w,i)=>{ s+=`<rect x="${210-w/2}" y="${stepsY+i*16}" width="${w}" height="16" fill="url(#${u}St)" stroke="#0a0a0c"/><rect x="${210-w/2}" y="${stepsY+i*16}" width="${w}" height="2.5" fill="#55555c"/>`; });
   return s+`</g></svg>`;
 }
+// campeões encerrados de um ranking, do mais antigo ao mais novo
+function rankChampions(key){
+  return Object.keys(RANK_CLOSE).sort().map(y=>{ const c = (RANK_CLOSE[y]||{})[key]; return c && c.uid ? {year:y, uid:c.uid, name:c.name||"", nick:c.nick||""} : null; }).filter(Boolean);
+}
 function hofRankingHtml(){
   const subs = [["geral","🏅","Geral"],["nlholdem","🃏","NL Hold'em"],["knockout","🥊","PKO"]];
-  // um campeão por temporada encerrada → agrupa por jogador: quantos títulos e em que anos
+  // campeões gravados no Encerramento dos Rankings (admin) → agrupa por jogador: quantos títulos e em que anos
   const by = {};
-  seasonList().filter(y=>seasonClosed(y)).forEach(y=>{
-    const top = withSeason(y, ()=> (HOF_RK==="geral" ? calcRankGeral() : calcRank(HOF_RK))[0]);
-    if(top) (by[top.p.uid] = by[top.p.uid] || {pl:top.p, years:[]}).years.push(y);
+  rankChampions(HOF_RK).forEach(c=>{
+    const pl = getP(c.uid) || {uid:c.uid, name:c.name, nickname:c.nick};
+    (by[c.uid] = by[c.uid] || {pl, years:[]}).years.push(c.year);
   });
   const list = Object.values(by).sort((a,b)=>b.years.length-a.years.length || b.years[b.years.length-1].localeCompare(a.years[a.years.length-1]));
   const rows = list.map((h,i)=>`<div class="hfc" data-profile="${h.pl.uid}" style="cursor:pointer${i===0?";border-color:rgba(255,215,0,.4);border-top:2px solid #FFD700":""}">
@@ -5385,9 +5392,9 @@ function hofRankingHtml(){
   <div class="dv"></div>
   ${hofTabsHtml()}
   <div class="tabs" style="margin-bottom:16px">${subs.map(t=>`<button class="tb${HOF_RK===t[0]?" on":""}" data-hof-rk="${t[0]}">${t[1]} ${t[2]}</button>`).join("")}</div>
-  <div style="margin:4px 0 18px">${(()=>{ const ch = seasonList().filter(y=>seasonClosed(y)).map(y=>{ const t = withSeason(y, ()=> (HOF_RK==="geral"?calcRankGeral():calcRank(HOF_RK))[0]); return t?{name:t.p.name, nick:t.p.nickname, year:y}:null; }).filter(Boolean);
+  <div style="margin:4px 0 18px">${(()=>{ const ch = rankChampions(HOF_RK).map(c=>({name:c.name, nick:c.nick, year:c.year}));
     return HOF_RK==="geral" ? trophySvg(ch) : trophyGameSvg(ch, HOF_RK==="nlholdem"?"nlh":"pko"); })()}</div>
-  ${rows || `<div class="empty">Os campeões aparecem aqui quando cada temporada for encerrada.</div>`}
+  ${rows || `<div class="empty">Os campeões aparecem aqui quando o ranking da temporada for encerrado pela diretoria.</div>`}
   </div>`;
 }
 function hofTabsHtml(){
@@ -7309,7 +7316,42 @@ function renderToolsHealth(){
     ${H("Últimas alterações em etapas")}<div class="card">${stgRows}</div></div>`;
 }
 
+let RKC_YEAR = null;
+function rankLeader(y,key){
+  const r = withSeason(y, ()=> (key==="geral" ? calcRankGeral() : calcRank(key)));
+  const top = r[0]; if(!top || !(top.total>0)) return null;
+  const tie = r.filter(x=>x.total===top.total).length>1;
+  return {uid:top.p.uid, name:top.p.name, nick:top.p.nickname, pts:top.total, tie};
+}
+function renderToolsRankClose(){
+  const years = seasonList().filter(y=>parseInt(y,10)<=CUR_YEAR+0 || DB.stages.some(x=>(x.season||DATA_SEASON)===y));
+  if(!RKC_YEAR || !years.includes(RKC_YEAR)) RKC_YEAR = years.includes(String(CUR_YEAR)) ? String(CUR_YEAR) : years[years.length-1];
+  const y = RKC_YEAR, closed = RANK_CLOSE[y]||{}, seasonDone = seasonClosed(y);
+  const chips = years.map(v=>`<button class="tb${v===y?" on":""}" data-rkc-year="${v}">${v}</button>`).join("");
+  const cards = RANK_KEYS.map(([k,ico,label])=>{
+    const c = closed[k], ld = rankLeader(y,k);
+    const body = c ? `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:11px;color:var(--green);font-weight:700;letter-spacing:1px">✓ ENCERRADO</div>
+        <div style="color:#fff;font-weight:700;font-size:16px">${esc(c.name)} <span style="color:var(--muted);font-weight:400;font-size:13px">"${esc(c.nick||"")}"</span></div>
+        <div style="font-size:11px;color:var(--muted)">${c.pts!=null?c.pts+" pts · ":""}${c.at?new Date(c.at).toLocaleDateString("pt-BR"):""}${c.by?" · "+esc(c.by):""}</div></div>
+        <button class="btn bo sm" data-rkc-reopen="${k}" style="font-size:12px;color:var(--red);border-color:var(--red)">Reabrir</button></div>`
+      : ld ? `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:11px;color:var(--muted);letter-spacing:1px">LÍDER ATUAL</div>
+        <div style="color:#fff;font-weight:700;font-size:16px">${esc(ld.name)} <span style="color:var(--muted);font-weight:400;font-size:13px">"${esc(ld.nick||"")}"</span></div>
+        <div style="font-size:11px;color:${ld.tie?"var(--red)":"var(--muted)"}">${ld.pts} pts${ld.tie?" · EMPATE no 1º lugar":""}</div></div>
+        <button class="btn by sm" data-rkc-close="${k}" style="font-size:12px">Encerrar</button></div>`
+      : `<div style="font-size:12px;color:var(--muted)">Sem resultados nesta temporada.</div>`;
+    return `<div class="card" style="margin-bottom:10px"><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:13px;letter-spacing:1.5px;color:var(--yellow);text-transform:uppercase;margin-bottom:8px">${ico} ${label}</div>${body}</div>`;
+  }).join("");
+  const pending = RANK_KEYS.filter(([k])=>!closed[k] && rankLeader(y,k)).length;
+  return `<div><button class="btn sm" id="btn-rkc-back" style="margin-bottom:12px">‹ Voltar</button>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:18px;color:#fff;margin-bottom:4px">🏆 Encerramento dos Rankings</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Ao encerrar, o campeão é gravado no Hall of Fame e o nome entra na plaqueta do troféu. Pode ser reaberto se precisar corrigir.</div>
+    <div class="tabs" style="margin-bottom:12px">${chips}</div>
+    ${seasonDone?"":`<div style="background:rgba(245,168,0,.08);border:1px solid rgba(245,168,0,.3);border-radius:6px;padding:10px 12px;font-size:12px;color:var(--yellow);margin-bottom:12px">A Mesa Final de ${y} ainda não foi encerrada. Só encerre os rankings quando a temporada terminar.</div>`}
+    ${cards}
+    ${pending>1?`<button class="btn by fw" id="rkc-close-all" style="margin-top:4px">Encerrar os ${pending} rankings de ${y}</button>`:""}</div>`;
+}
 function renderAdminTools(){
+  if(TOOLS_VIEW==="rk_close")    return renderToolsRankClose();
   if(TOOLS_VIEW==="health")      return renderToolsHealth();
   if(TOOLS_VIEW==="diagnose")    return renderToolsDiagnose();
   if(TOOLS_VIEW==="audit")       return renderToolsAudit();
@@ -7372,6 +7414,17 @@ function renderToolsHome(){
         <div>
           <div style="font-weight:700;color:#fff;font-size:15px">Checagem de Fotos</div>
           <div style="font-size:12px;color:var(--muted);margin-top:2px">Testa todas as fotos (perfil e etapas) e compara com a execução anterior — use antes e depois de mudar as regras do Storage</div>
+        </div>
+        <div style="margin-left:auto;color:var(--muted)">›</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-rk-close">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="font-size:28px">🏆</div>
+        <div>
+          <div style="font-weight:700;color:#fff;font-size:15px">Encerramento dos Rankings</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Encerrar Geral, NLH e PKO por temporada — grava os campeões no Hall of Fame e nas plaquetas</div>
         </div>
         <div style="margin-left:auto;color:var(--muted)">›</div>
       </div>
@@ -9934,6 +9987,36 @@ function bindEvents(){
   document.getElementById("btn-tool-diagnose")?.addEventListener("click",()=>{ TOOLS_VIEW="diagnose"; render(); });
   document.getElementById("btn-tool-audit")?.addEventListener("click",()=>{ TOOLS_VIEW="audit"; render(); });
   document.getElementById("btn-tool-fin-ranking")?.addEventListener("click",()=>{ TOOLS_VIEW="fin_ranking"; render(); });
+  document.getElementById("btn-tool-rk-close")?.addEventListener("click",()=>{ TOOLS_VIEW="rk_close"; render(); });
+  document.getElementById("btn-rkc-back")?.addEventListener("click",()=>{ TOOLS_VIEW="home"; render(); });
+  document.querySelectorAll("[data-rkc-year]").forEach(b=>b.addEventListener("click",()=>{ RKC_YEAR=b.dataset.rkcYear; render(); }));
+  async function rkcSave(y, mut){
+    if(!SCHEMA_V2){ showToast("O encerramento exige a estrutura nova de dados","red"); return false; }
+    const next = {...(RANK_CLOSE[y]||{})}; mut(next);
+    try{ await setDoc(doc(db,"seasons",y,"meta","rankings"), {closed:next, updatedAt:serverTimestamp(), updatedBy:(CURRENT_USER&&CURRENT_USER.email)||""}); RANK_CLOSE[y] = next; return true; }
+    catch(e){ showToast("Erro ao salvar: "+(e.code||e.message),"red"); return false; }
+  }
+  const rkcEntry = ld => ({uid:ld.uid, name:ld.name||"", nick:ld.nick||"", pts:ld.pts, at:Date.now(), by:(CURRENT_USER&&(CURRENT_USER.displayName||CURRENT_USER.email))||""});
+  document.querySelectorAll("[data-rkc-close]").forEach(b=>b.addEventListener("click", async()=>{
+    const y=RKC_YEAR, k=b.dataset.rkcClose, ld=rankLeader(y,k); if(!ld) return;
+    const label = RANK_KEYS.find(x=>x[0]===k)[2];
+    if(!await askConfirm(`Encerrar o ${label} de ${y}?\n\nCampeão: ${ld.name} (${ld.pts} pts)${ld.tie?"\n\n⚠ Há empate no 1º lugar — confira antes.":""}\n\nEle entra no Hall of Fame e na plaqueta do troféu.`, "Encerrar")) return;
+    if(await rkcSave(y, o=>{ o[k]=rkcEntry(ld); })) showToast(label+" "+y+" encerrado","green");
+    render();
+  }));
+  document.querySelectorAll("[data-rkc-reopen]").forEach(b=>b.addEventListener("click", async()=>{
+    const y=RKC_YEAR, k=b.dataset.rkcReopen, label = RANK_KEYS.find(x=>x[0]===k)[2];
+    if(!await askConfirm(`Reabrir o ${label} de ${y}? O campeão sai do Hall of Fame e da plaqueta até encerrar de novo.`, "Reabrir")) return;
+    if(await rkcSave(y, o=>{ delete o[k]; })) showToast(label+" "+y+" reaberto","green");
+    render();
+  }));
+  document.getElementById("rkc-close-all")?.addEventListener("click", async()=>{
+    const y=RKC_YEAR, todo = RANK_KEYS.filter(([k])=>!(RANK_CLOSE[y]||{})[k] && rankLeader(y,k));
+    const linhas = todo.map(([k,,l])=>{ const ld=rankLeader(y,k); return `• ${l}: ${ld.name} (${ld.pts} pts)${ld.tie?" ⚠ empate":""}`; }).join("\n");
+    if(!await askConfirm(`Encerrar ${todo.length} rankings de ${y}?\n\n${linhas}`, "Encerrar todos")) return;
+    if(await rkcSave(y, o=>{ todo.forEach(([k])=>{ o[k]=rkcEntry(rankLeader(y,k)); }); })) showToast("Rankings de "+y+" encerrados","green");
+    render();
+  });
   document.getElementById("btn-tool-photos")?.addEventListener("click",()=>{ TOOLS_VIEW="photos"; render(); });
   document.getElementById("pc-run")?.addEventListener("click",()=>runPhotoCheck());
   document.getElementById("pc-copy")?.addEventListener("click",async()=>{ const t=photoCheckText(); try{ await navigator.clipboard.writeText(t); showToast("Relatório copiado!","green"); }catch(e){ showToast("Não foi possível copiar.","red"); } });
