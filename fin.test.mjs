@@ -58,3 +58,16 @@ console.log('FINANCEIRO OK');
   assert.equal(f.entradaJogador(v, { addon: 3 }) - base, 150);
 }
 console.log('add-on ok');
+// caixinha do torneio por posição: prêmios + caixinha = pot líquido; staff recebe custos + caixinhas
+{
+  const st = { ...stage, inscriptions:Array.from({length:23},(_, i)=>'u'+i), buyinData:[],
+    finance:{floorCost:550,dealers:[{cost:350}],extraCosts:[],caixinhaCash:0,caixinhaTorneio:0,
+      prizeOverrides:[0,1,2,3,4].map(i=>({value:0,caixinha:i===1?500:0}))} };
+  const liq2 = f.calcPotLiquido(st), tot = liq2-500, pcts=[42,27,17,9,5];
+  st.finance.prizeOverrides.forEach((o,i)=>o.value = tot*pcts[i]/100);
+  const prz = f.calcPremiacao(st);
+  assert.ok(Math.abs(prz.reduce((s,p)=>s+p.value,0)+500-liq2)<0.01, 'prêmios + caixinha = pot líquido');
+  const sp = f.calcStaffPayouts(st);
+  assert.ok(Math.abs(sp.reduce((s,x)=>s+x.total,0) - (900+500))<0.01, 'staff = custos fixos + caixinha');
+}
+console.log('caixinha ok');

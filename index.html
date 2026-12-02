@@ -6361,6 +6361,8 @@ function renderBuyinGeral(s){
   const potFinal = calcPotFinal(s);
   const potLiquido = calcPotLiquido(s);
   const staffPayouts = calcStaffPayouts(s);
+  const caixTorneio = calcCaixinhaTorneioTotal(s);
+  const caixCash = Number(fin.caixinhaCash)||0;
   const results = s.results || [];
   const isPKO = s.type==="knockout";
 
@@ -6421,6 +6423,8 @@ function renderBuyinGeral(s){
         <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Pot Final</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(potFinal)}</span></div>
         <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Pot Líquido</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(potLiquido)}</span></div
         ${ftPrizeIncluded(s)?`<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:11px">incluindo Pote Mesa Final (FT)</span><span style="color:var(--muted);font-size:11px">${fmtBRL(ftPotMesaFinal(s))}</span></div>`:""}>
+        ${caixTorneio>0?`<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:12px">Caixinha Torneio</span><span style="color:var(--red);font-size:13px">− ${fmtBRL(caixTorneio)}</span></div>
+        <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Total a Premiar</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(Math.max(0,potLiquido-caixTorneio))}</span></div>`:""}
       </div>
 
       <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:8px">Jogadores</div>
@@ -6441,7 +6445,10 @@ function renderBuyinGeral(s){
       </div>
 
       <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:8px">Custos (Floor / Dealers)</div>
-      <div class="card">${staffRows}</div>
+      <div class="card">${staffRows}
+        ${(caixTorneio>0||caixCash>0)?`<div style="font-size:11px;color:var(--muted);padding:8px 0 2px">Caixinhas divididas: ${caixTorneio>0?`Torneio ${fmtBRL(caixTorneio)}`:""}${caixTorneio>0&&caixCash>0?" + ":""}${caixCash>0?`Cash ${fmtBRL(caixCash)}`:""}</div>`:""}
+        <div class="row" style="justify-content:space-between;padding:8px 0 0"><span style="color:#fff;font-size:13px;font-weight:700">Total Floor + Dealers</span><span style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:16px;color:var(--yellow)">${fmtBRL(staffPayouts.reduce((n,x)=>n+x.total,0))}</span></div>
+      </div>
     </div>
 
     <button id="bi-export-geral" class="btn by fw" style="margin-top:16px">📸 Exportar Resumo (WhatsApp)</button>`;
