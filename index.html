@@ -1877,12 +1877,18 @@ function calcCaixinhaTorneioTotal(s){
   return Number(fin.caixinhaTorneio)||0;
 }
 
+// Caixinha do torneio: modelo novo ("bruto") = prêmios distribuídos sobre o Pot Líquido inteiro e a caixinha sai só do
+// jogador da posição. Etapas antigas (caixinha lançada antes, sem caixinhaMode) mantêm o modelo anterior
+// (caixinha descontada do pot antes da distribuição), para não alterar relatórios já fechados.
+function caixinhaLegacy(s){ return getFinanceData(s).caixinhaMode!=="bruto" && calcCaixinhaTorneioTotal(s)>0; }
+function calcTotalAPremiar(s){
+  const pl = calcPotLiquido(s);
+  return Math.max(0, caixinhaLegacy(s) ? pl - calcCaixinhaTorneioTotal(s) : pl);   // nunca prêmio negativo
+}
 function calcPremiacao(s){
   const fin = getFinanceData(s);
-  const potLiquido = calcPotLiquido(s);
-  // caixinhaTorneio is derived from per-position caixinhas (or the manual field in auto mode)
-  const caixinhaTorneio = calcCaixinhaTorneioTotal(s);
-  const totalAPremiar = Math.max(0, potLiquido - caixinhaTorneio);   // nunca prêmio negativo
+  const legacy = caixinhaLegacy(s);
+  const totalAPremiar = calcTotalAPremiar(s);
   const numPlayers = (s.inscriptions||[]).length;
   const autoPcts = getITMPercents(numPlayers, s.type);
 
@@ -1894,7 +1900,8 @@ function calcPremiacao(s){
         position: i+1,
         pct: totalAPremiar>0 ? (value/totalAPremiar)*100 : 0,
         value,
-        caixinha
+        caixinha,
+        net: legacy ? value : Math.max(0, value - caixinha)   // o que o jogador recebe de fato
       };
     });
   }
@@ -1902,7 +1909,8 @@ function calcPremiacao(s){
     position: i+1,
     pct,
     value: Math.round(totalAPremiar * (pct/100) * 100) / 100,   // centavos
-    caixinha: 0
+    caixinha: 0,
+    net: Math.round(totalAPremiar * (pct/100) * 100) / 100
   }));
 }
 
@@ -2699,7 +2707,7 @@ function calcFinancialRanking(){
       const rec = getBuyinRecord(s, uid);
       const entrada = entradaJogador(vals, rec);
       const result = results.find(r=>r.playerId===uid);
-      const prize = result ? (premios.find(p=>p.position===result.position)?.value||0) : 0;
+      const prize = result ? (premios.find(p=>p.position===result.position)?.net||0) : 0;
       const row = ensurePlayer(uid);
       row.entradas += entrada;
       row.premios += prize + (s.type==="knockout" ? calcKOEarnings(s, uid) : 0);   // PKO: prêmio + bounties (igual ao Resumo)
@@ -4809,7 +4817,7 @@ function recapCurrent(sid){
     const ghost = {...st, finance: st.finance ? JSON.parse(JSON.stringify(st.finance)) : undefined};
     const champ = (st.results||[]).find(r=>r.position===1);
     const pr = calcPremiacao(ghost).find(p=>p.position===1);
-    const prize = pr && pr.value>0 ? pr.value : 0;
+    const prize = pr && pr.net>0 ? pr.net : 0;
     const bounty = st.type==="knockout" && champ ? calcKOEarnings(ghost, champ.playerId) : 0;
     if(st.finance && (prize>0 || bounty>0)) prizeInfo = {prize, bounty};
   }catch(e){ prizeInfo = null; }
@@ -6174,7 +6182,8 @@ function renderBuyinPremiacao(s){
   const potLiquido = calcPotLiquido(s);
   const premios = calcPremiacao(s);
   const caixinhaTorneio = calcCaixinhaTorneioTotal(s); // derived from per-position caixinhas
-  const totalAPremiar = potLiquido - caixinhaTorneio;
+  const legacyCx = caixinhaLegacy(s);
+  const totalAPremiar = calcTotalAPremiar(s);
   const isPKO = s.type==="knockout";
   const koValue = Number(fin.koValue)||DEFAULT_KO_VALUE;
   const koTotal = isPKO ? calcKOTotalPayout(s) : 0;
@@ -6285,6 +6294,7 @@ function renderBuyinPremiacao(s){
         </div>
         ${premios.length>2?`<button data-prize-remove="${i}" style="background:none;border:1px solid var(--red);color:var(--red);border-radius:4px;width:28px;height:28px;cursor:pointer;flex-shrink:0;font-size:12px">✕</button>`:""}
       </div>
+      ${(Number(p.caixinha)||0)>0&&!legacyCx?`<div style="text-align:right;font-size:12px;color:var(--muted);margin-top:2px">Jogador recebe <b style="color:var(--green)">${fmtBRL(p.net)}</b> (prêmio − caixinha)</div>`:""}
     </div>`).join("");
 
   const ftBox = s.isFinal ? `
@@ -6312,9 +6322,9 @@ function renderBuyinPremiacao(s){
         <div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:13px;letter-spacing:1.5px;color:var(--yellow);text-transform:uppercase">Caixinha Torneio</div>
         <div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:18px;color:var(--yellow)">${fmtBRL(caixinhaTorneio)}</div>
       </div>
-      <div style="font-size:11px;color:var(--muted)">Soma das caixinhas por posição — descontada do Pot Líquido antes da distribuição.</div>
+      <div style="font-size:11px;color:var(--muted)">${legacyCx?"Soma das caixinhas por posição — descontada do Pot Líquido antes da distribuição (modelo antigo desta etapa; ao editar uma caixinha ela passa a sair só do jogador da posição).":"Prêmio bruto distribuído sobre o Pot Líquido; a caixinha é descontada apenas do jogador da posição."}</div>
       <div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:8px;border-top:1px solid var(--border)">
-        <span style="color:var(--muted);font-size:12px">Total a Premiar</span>
+        <span style="color:var(--muted);font-size:12px">${legacyCx?"Total a Premiar":"Total a Premiar (bruto)"}</span>
         <span style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:16px;color:var(--yellow)">${fmtBRL(totalAPremiar)}</span>
       </div>
     </div>
@@ -6379,7 +6389,7 @@ function renderBuyinGeral(s){
     const rec = isCashOnly ? {rs:0,rd:0,addon:false,paid:false} : getBuyinRecord(s, uid);
     const totalTorneio = isCashOnly ? 0 : entradaJogador(vals, rec);
     const result = results.find(r=>r.playerId===uid);
-    const prize = result ? (premios.find(p=>p.position===result.position)?.value || 0) : 0;
+    const prize = result ? (premios.find(p=>p.position===result.position)?.net || 0) : 0;
     const koEarnings = isPKO ? calcKOEarnings(s, uid) : 0;
 
     // Cash game saldo for this player
@@ -6423,8 +6433,10 @@ function renderBuyinGeral(s){
         <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Pot Final</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(potFinal)}</span></div>
         <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Pot Líquido</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(potLiquido)}</span></div
         ${ftPrizeIncluded(s)?`<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:11px">incluindo Pote Mesa Final (FT)</span><span style="color:var(--muted);font-size:11px">${fmtBRL(ftPotMesaFinal(s))}</span></div>`:""}>
-        ${caixTorneio>0?`<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:12px">Caixinha Torneio</span><span style="color:var(--red);font-size:13px">− ${fmtBRL(caixTorneio)}</span></div>
-        <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Total a Premiar</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(Math.max(0,potLiquido-caixTorneio))}</span></div>`:""}
+        ${caixTorneio>0?(caixinhaLegacy(s)
+          ? `<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:12px">Caixinha Torneio</span><span style="color:var(--red);font-size:13px">− ${fmtBRL(caixTorneio)}</span></div>
+        <div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:#fff;font-size:13px;font-weight:700">Total a Premiar</span><span style="color:var(--yellow);font-size:15px;font-weight:900">${fmtBRL(calcTotalAPremiar(s))}</span></div>`
+          : `<div class="row" style="justify-content:space-between;padding:3px 0"><span style="color:var(--muted);font-size:11px">Caixinha Torneio (descontada dos jogadores premiados)</span><span style="color:var(--muted);font-size:11px">${fmtBRL(caixTorneio)}</span></div>`):""}
       </div>
 
       <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:8px">Jogadores</div>
@@ -9554,7 +9566,7 @@ function bindEvents(){
       const s = DB.stages.find(x=>x.id===BUYIN_MGMT); if(!s) return;
       const i = parseInt(this.dataset.prizePct);
       const fin = getFinanceData(s);
-      const totalAPremiar = calcPotLiquido(s) - calcCaixinhaTorneioTotal(s);
+      const totalAPremiar = calcTotalAPremiar(s);
       const current = calcPremiacao(s);
       const override = buildPrizeOverride(current);
       const newPct = parseFloat(this.value)||0;
@@ -9584,14 +9596,16 @@ function bindEvents(){
       const i = parseInt(this.dataset.prizeCaixa);
       const fin = getFinanceData(s);
       const current = calcPremiacao(s);
+      const wasLegacy = caixinhaLegacy(s);
       const override = buildPrizeOverride(current);
       override[i].caixinha = parseFloat(this.value)||0;
-      // Recalculate all prize values on the NEW totalAPremiar
-      const newCaixinhaTot = override.reduce((sum,o)=>sum+(Number(o.caixinha)||0),0);
-      const newTotalAPremiar = calcPotLiquido(s) - newCaixinhaTot;
-      // Keep pcts, recalc values proportionally
-      const pcts = current.map(p=>p.pct);
-      override.forEach((o,idx)=>{ o.value = newTotalAPremiar * (pcts[idx]/100); });
+      // Modelo bruto: o prêmio da posição não muda; a caixinha sai só do jogador daquela posição.
+      // Etapa no modelo antigo é convertida: mantém as % e redistribui sobre o Pot Líquido inteiro.
+      if(wasLegacy){
+        const pot = calcPotLiquido(s), pcts = current.map(p=>p.pct);
+        override.forEach((o,idx)=>{ o.value = Math.round(pot * (pcts[idx]/100) * 100)/100; });
+      }
+      fin.caixinhaMode = "bruto";
       fin.prizeOverrides = override;
       await saveFinanceData(); requestAnimationFrame(render);
     });
@@ -9610,9 +9624,9 @@ function bindEvents(){
   });
   document.getElementById("bi-ft-include")?.addEventListener("change", async function(){
     const s = DB.stages.find(x=>x.id===BUYIN_MGMT); if(!s) return;
-    const fin = getFinanceData(s), oldTot = Math.max(0, calcPotLiquido(s) - calcCaixinhaTorneioTotal(s));
+    const fin = getFinanceData(s), oldTot = calcTotalAPremiar(s);
     fin.includeFtPrize = !!this.checked;
-    const newTot = Math.max(0, calcPotLiquido(s) - calcCaixinhaTorneioTotal(s));
+    const newTot = calcTotalAPremiar(s);
     // valores já editados à mão mantêm a proporção entre posições
     if(fin.prizeOverrides && fin.prizeOverrides.length && oldTot>0){
       fin.prizeOverrides = fin.prizeOverrides.map(o=>({...o, value: (o.value!==undefined&&o.value!==null&&o.value!=="") ? (Number(o.value)||0)*newTot/oldTot : o.value}));

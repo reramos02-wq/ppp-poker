@@ -7,7 +7,7 @@ const src = [
   cut('function calcAvgStack', '// ── LOGO (vetorial)'),
 ].join('\n');
 const ctx = { DB: { players: [] }, ACTIVE_SEASON: '2026', console }; vm.createContext(ctx);
-vm.runInContext(src + `;this.f={parsePtNum,parseBRL,parseChips,getBuyinValues,calcArrecadado,calcPotFinal,calcTaxaFT,calcPotLiquido,calcPremiacao,calcKOFromEntries,calcKOEarnings,calcStaffPayouts,entradaJogador,addonCount,getCashPlayerSaldo,getITMPercents,ITM_TABLE_NLH,ITM_TABLE_PKO}`, ctx);
+vm.runInContext(src + `;this.f={parsePtNum,parseBRL,parseChips,getBuyinValues,calcArrecadado,calcPotFinal,calcTaxaFT,calcPotLiquido,calcPremiacao,calcKOFromEntries,calcKOEarnings,calcStaffPayouts,entradaJogador,addonCount,getCashPlayerSaldo,calcTotalAPremiar,caixinhaLegacy,getITMPercents,ITM_TABLE_NLH,ITM_TABLE_PKO}`, ctx);
 const f = ctx.f;
 // parser pt-BR
 assert.equal(f.parseBRL('R$ 100 (20k fichas)'), 100);
@@ -71,3 +71,25 @@ console.log('add-on ok');
   assert.ok(Math.abs(sp.reduce((s,x)=>s+x.total,0) - (900+500))<0.01, 'staff = custos fixos + caixinha');
 }
 console.log('caixinha ok');
+// modelo bruto: prêmio sobre o pot líquido inteiro; caixinha sai só do jogador da posição
+{
+  const base = { ...stage, inscriptions:Array.from({length:23},(_, i)=>'u'+i), buyinData:[] };
+  const liq3 = f.calcPotLiquido(base), pcts=[42,27,17,9,5];
+  const br = { ...base, finance:{...base.finance, caixinhaMode:'bruto', prizeOverrides:pcts.map((p,i)=>({value:liq3*p/100, caixinha:i===1?50:0}))} };
+  assert.equal(f.caixinhaLegacy(br), false);
+  assert.ok(Math.abs(f.calcTotalAPremiar(br)-liq3)<1e-9);
+  const pb = f.calcPremiacao(br);
+  assert.ok(Math.abs(pb.reduce((s,p)=>s+p.value,0)-liq3)<0.01, 'bruto soma o pot líquido');
+  assert.ok(Math.abs(pb[1].net-(pb[1].value-50))<1e-9); assert.equal(pb[0].net, pb[0].value);
+  assert.ok(Math.abs(pb.reduce((s,p)=>s+p.net,0)+50-liq3)<0.01, 'líquidos + caixinha = pot líquido');
+  // staff continua recebendo a caixinha
+  assert.ok(Math.abs(f.calcStaffPayouts(br).reduce((s,x)=>s+x.total,0)-950)<0.01);
+  // etapa antiga (sem caixinhaMode, com caixinha) mantém o modelo anterior: net = value
+  const old = { ...base, finance:{...base.finance, prizeOverrides:pcts.map((p,i)=>({value:(liq3-50)*p/100, caixinha:i===1?50:0}))} };
+  assert.equal(f.caixinhaLegacy(old), true);
+  const po2 = f.calcPremiacao(old); assert.ok(po2.every(p=>p.net===p.value));
+  assert.ok(Math.abs(f.calcTotalAPremiar(old)-(liq3-50))<1e-9);
+  // sem caixinha: nada muda
+  assert.equal(f.caixinhaLegacy(base), false);
+}
+console.log('caixinha bruta ok');
