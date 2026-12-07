@@ -2,9 +2,9 @@
 import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
 const h = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const cut = (a, b) => h.slice(h.indexOf(a), h.indexOf(b));
-const src = [cut('// Número no formato brasileiro', '// Default blind structure'), cut('function calcAvgStack', '// ── LOGO (vetorial)')].join('\n');
+const src = [cut('// Número no formato brasileiro', '// Default blind structure'), cut('// Add-on só entra em jogo', '// ── LOGO (vetorial)')].join('\n');
 const ctx = { DB:{players:[]}, ACTIVE_SEASON:'2026', console, DEFAULT_KO_VALUE:25, DEFAULT_KO_PER_ENTRY:4 }; vm.createContext(ctx);
-vm.runInContext(src + ';this.f={stageStructText,structToText,textToStruct,structValidate,getBuyinValues,calcAvgStack,parseBRL,parseChips}', ctx); const f = ctx.f; const J = o => JSON.parse(JSON.stringify(o));
+vm.runInContext(src + ';this.f={stageStructText,structToText,textToStruct,structValidate,getBuyinValues,calcAvgStack,addonInPlay,playersInPlay,parseBRL,parseChips}', ctx); const f = ctx.f; const J = o => JSON.parse(JSON.stringify(o));
 // 1) padrões de fábrica: texto → campos → texto  (idêntico)
 const NL = {buyin:'R$ 150 (20k fichas)', rebuy:'R$ 100 (20k) / R$ 180 (40k)', addon:'R$ 150 (40k fichas)', timechip:'5k início 1º nível'};
 const KO = {buyin:'R$ 200 (20k fichas + 4 KOs)', rebuy:'R$ 200 (20k+4KO) / R$ 300 (40k+4KO)', addon:'R$ 200 (40k fichas)', timechip:'—'};
@@ -64,3 +64,32 @@ assert.deepEqual(J(f.stageStructText({type:'nlholdem', ...NL})), NL);
 assert.deepEqual(J(f.stageStructText({type:'knockout', buyin:'R$ 200 (livre)', rebuy:'', addon:'', timechip:''})).buyin, 'R$ 200 (livre)');
 for (const per of [1,2,4,7]) { const o=J(f.stageStructText(pko(per))); assert.deepEqual(J(f.getBuyinValues(o)), J(f.getBuyinValues(OLD_KO)), 'financeiro igual com '+per+' KOs'); assert.equal(f.parseChips(o.buyin), 20000); assert.equal(f.parseChips(o.rebuy.split('/')[1]), 40000); }
 console.log('ESTRUTURA OK');
+// stack médio ao vivo: add-on só após o intervalo; eliminados saem do divisor (fichas continuam na mesa)
+{
+  const st = {buyin:'R$ 150 (20k fichas)', rebuy:'R$ 100 (20k) / R$ 180 (40k)', addon:'R$ 150 (40k fichas)', inscriptions:['a','b','c','d'],
+    buyinData:[{uid:'a',rs:1,rd:0,addon:true},{uid:'b',rs:0,rd:1,addon:true},{uid:'c',rs:0,rd:0,addon:false}]};
+  // fichas: 4×20k + 1×20k(RS) + 1×40k(RD) = 140k (+ 2×40k de add-on = 220k)
+  assert.equal(f.calcAvgStack(st,{live:true,addon:false}), 35000);          // 140k / 4, sem add-on
+  assert.equal(f.calcAvgStack(st,{live:true,addon:true}), 55000);           // 220k / 4
+  // floor lança 1 eliminado no rascunho → 3 em jogo, fichas dele seguem na mesa
+  const d1 = {...st, draft:[{uid:'d',pos:4}]};
+  assert.equal(f.playersInPlay(d1), 3);
+  assert.equal(f.calcAvgStack(d1,{live:true,addon:true}), Math.round(220000/3));
+  // posição em branco no rascunho = ainda em jogo; resultado final também tira do jogo
+  assert.equal(f.playersInPlay({...st, draft:[{uid:'d',pos:''}]}), 4);
+  assert.equal(f.playersInPlay({...st, results:[{playerId:'c',position:3},{playerId:'d',position:4}]}), 2);
+  // todos com posição (etapa encerrada) não divide por zero
+  assert.ok(f.calcAvgStack({...st, results:['a','b','c','d'].map((u,i)=>({playerId:u,position:i+1}))},{live:true,addon:true})>0);
+  // sem opts: comportamento antigo (tudo ÷ inscritos)
+  assert.equal(f.calcAvgStack(st), 55000);
+  // add-on entra só depois do 1º intervalo (índice 8 no padrão); estrutura sem intervalo conta sempre
+  const lv = [...Array(8).fill({isBreak:false}), {isBreak:true}, ...Array(3).fill({isBreak:false})];
+  assert.equal(f.addonInPlay(lv,0), false); assert.equal(f.addonInPlay(lv,7), false);
+  assert.equal(f.addonInPlay(lv,8), false);   // durante o intervalo ainda não
+  assert.equal(f.addonInPlay(lv,9), true);
+  assert.equal(f.addonInPlay(Array(5).fill({isBreak:false}),0), true);
+  // intervalo logo no início (antes de qualquer nível de jogo) não conta como o do add-on
+  assert.equal(f.addonInPlay([{isBreak:true},{isBreak:false},{isBreak:false},{isBreak:true},{isBreak:false}],2), false);
+  assert.equal(f.addonInPlay([{isBreak:true},{isBreak:false},{isBreak:false},{isBreak:true},{isBreak:false}],4), true);
+}
+console.log('avg stack ao vivo ok');

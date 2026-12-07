@@ -1659,8 +1659,29 @@ document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="visible" && CLOCK_STAGE_ID){ clockWakeLock(); clockAudio(); syncClockOffset(); }
 });
 
-// Calculate average stack
-function calcAvgStack(s){
+// Add-on só entra em jogo depois do 1º intervalo (é quando é vendido). Estrutura sem intervalo: conta sempre.
+// idx = nível atual do relógio; o intervalo "de verdade" é o 1º que vem depois de pelo menos um nível de jogo.
+function addonInPlay(levels, idx){
+  let played = 0;
+  for(let i=0;i<levels.length;i++){
+    if(levels[i].isBreak){ if(played>0) return idx>i; }
+    else played++;
+  }
+  return true;
+}
+// Jogadores ainda na mesa: inscritos sem colocação (nem no rascunho do floor, nem no resultado)
+function playersInPlay(s){
+  const dr = s.draft||[], rs = s.results||[];
+  return (s.inscriptions||[]).filter(uid=>{
+    const d = dr.find(r=>r.uid===uid); if(d && String(d.pos==null?"":d.pos).trim()!=="") return false;
+    if(rs.some(r=>r.playerId===uid && r.position)) return false;
+    return true;
+  }).length;
+}
+// Stack médio = fichas em jogo (todas as entradas, rebuys e — após o intervalo — add-ons, inclusive as de quem já caiu,
+// pois as fichas continuam na mesa) ÷ jogadores que ainda estão no torneio.
+// opts.addon === false → add-ons ainda não entraram. Sem opts: conta tudo (comportamento antigo).
+function calcAvgStack(s, opts){
   const buyinChips  = parseChips(s.buyin);
   const rebuyParts  = (s.rebuy||"").split("/");
   const rsChips     = parseChips(rebuyParts[0]);
@@ -1669,13 +1690,14 @@ function calcAvgStack(s){
   const ins         = s.inscriptions||[];
   const totalRS     = records.reduce((sum,r)=>sum+(Number(r.rs)||0),0);
   const totalRD     = records.reduce((sum,r)=>sum+(Number(r.rd)||0),0);
-  const totalAddon  = records.reduce((n,r)=>n+addonCount(r),0);
+  const totalAddon  = (opts && opts.addon===false) ? 0 : records.reduce((n,r)=>n+addonCount(r),0);
   const numPlayers  = ins.length;
   if(!numPlayers) return 0;
   // RD gives double chips (same as rebuyParts[1] which has 40k fichas)
   const rdChips = parseChips(rebuyParts[1]||rebuyParts[0]);
   const total = numPlayers*buyinChips + totalRS*rsChips + totalRD*rdChips + totalAddon*addonChips;
-  return numPlayers>0 ? Math.round(total/numPlayers) : 0;
+  const inPlay = (opts && opts.live) ? playersInPlay(s) : numPlayers;
+  return Math.round(total/(inPlay>0 ? inPlay : numPlayers));
 }
 
 // Returns {buyin, rs, rd, addon} numeric values from a stage's structure strings.
@@ -6896,7 +6918,7 @@ function renderClock(){
   const pct    = total>0 ? Math.max(0, Math.min(100, (rem/total)*100)) : 0;
   const nextLv = levels[idx+1];
   const isBreak= !!level.isBreak;
-  const avgStack = calcAvgStack(s);
+  const avgStack = calcAvgStack(s, {live:true, addon:addonInPlay(levels, idx)});   // só quem ainda está jogando; add-on após o intervalo
   const ins = s.inscriptions||[];
   const records = s.buyinData||[];
   const totalRS = records.reduce((sum,r)=>sum+(Number(r.rs)||0),0);
