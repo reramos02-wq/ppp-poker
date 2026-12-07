@@ -6983,6 +6983,7 @@ function renderClock(){
     <div style="text-align:center"><div class="clock-stat-v" style="font-size:clamp(16px,${sz==="lg"?"4vw":"5vw"},${sz==="lg"?"30px":"34px"})">${totalEntries}</div><div class="clock-stat-l">Entradas</div></div>
     <div style="text-align:center"><div class="clock-stat-v" style="font-size:clamp(16px,${sz==="lg"?"4vw":"5vw"},${sz==="lg"?"30px":"34px"})">${totalRebuys}</div><div class="clock-stat-l">Rebuys</div></div>
     <div style="text-align:center"><div class="clock-stat-v" style="font-size:clamp(16px,${sz==="lg"?"4vw":"5vw"},${sz==="lg"?"30px":"34px"})">${totalAddon}</div><div class="clock-stat-l">Add-ons</div></div>
+    ${totalEntries>0?`<div style="text-align:center"><div class="clock-stat-v" style="font-size:clamp(16px,${sz==="lg"?"4vw":"5vw"},${sz==="lg"?"30px":"34px"})">${playersInPlay(s)}/${totalEntries}</div><div class="clock-stat-l">Restam</div></div>`:""}
     ${avgStack>0?`<div style="text-align:center"><div class="clock-stat-v" style="font-size:clamp(16px,${sz==="lg"?"4vw":"5vw"},${sz==="lg"?"30px":"34px"})">${fmtChips(avgStack)}</div><div class="clock-stat-l">Avg Stack</div></div>`:""}
   </div>`;
 
