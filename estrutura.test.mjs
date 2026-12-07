@@ -4,7 +4,7 @@ const h = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const cut = (a, b) => h.slice(h.indexOf(a), h.indexOf(b));
 const src = [cut('// Número no formato brasileiro', '// Default blind structure'), cut('// Add-on só entra em jogo', '// ── LOGO (vetorial)')].join('\n');
 const ctx = { DB:{players:[]}, ACTIVE_SEASON:'2026', console, DEFAULT_KO_VALUE:25, DEFAULT_KO_PER_ENTRY:4 }; vm.createContext(ctx);
-vm.runInContext(src + ';this.f={stageStructText,structToText,textToStruct,structValidate,getBuyinValues,calcAvgStack,addonInPlay,playersInPlay,parseBRL,parseChips}', ctx); const f = ctx.f; const J = o => JSON.parse(JSON.stringify(o));
+vm.runInContext(src + ';this.f={stageStructText,structToText,textToStruct,structValidate,getBuyinValues,calcAvgStack,addonInPlay,playersInPlay,clockIsFinalTable,parseBRL,parseChips}', ctx); const f = ctx.f; const J = o => JSON.parse(JSON.stringify(o));
 // 1) padrões de fábrica: texto → campos → texto  (idêntico)
 const NL = {buyin:'R$ 150 (20k fichas)', rebuy:'R$ 100 (20k) / R$ 180 (40k)', addon:'R$ 150 (40k fichas)', timechip:'5k início 1º nível'};
 const KO = {buyin:'R$ 200 (20k fichas + 4 KOs)', rebuy:'R$ 200 (20k+4KO) / R$ 300 (40k+4KO)', addon:'R$ 200 (40k fichas)', timechip:'—'};
@@ -92,4 +92,6 @@ console.log('ESTRUTURA OK');
   assert.equal(f.addonInPlay([{isBreak:true},{isBreak:false},{isBreak:false},{isBreak:true},{isBreak:false}],2), false);
   assert.equal(f.addonInPlay([{isBreak:true},{isBreak:false},{isBreak:false},{isBreak:true},{isBreak:false}],4), true);
 }
+assert.equal(f.clockIsFinalTable(21,10), false); assert.equal(f.clockIsFinalTable(21,9), true); assert.equal(f.clockIsFinalTable(21,1), true);
+assert.equal(f.clockIsFinalTable(9,9), false); assert.equal(f.clockIsFinalTable(21,0), false);
 console.log('avg stack ao vivo ok');

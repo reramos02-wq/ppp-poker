@@ -561,6 +561,22 @@ var _authTimeout = setTimeout(function(){
 .clk-prize.p1{ color:#FFD700; }
 .clk-prize.p2{ color:#DADADA; }
 .clk-prize.p3{ color:#D98B48; }
+/* ── Mesa Final (≤ 9 jogadores em jogo): tema claro, logo preto ── */
+.clk-badge{ display:inline-block;border:2px solid #a86f00;color:#a86f00;font-family:'Barlow Condensed',sans-serif;font-weight:900;letter-spacing:6px;font-size:clamp(12px,1.8vw,20px);padding:3px 16px;border-radius:4px;margin-bottom:6px;text-transform:uppercase; }
+.clock-screen.ft{ background:#f5f1e6;--logo-1:#000;--logo-2:#000;--logo-3:#000; }
+.ft .clock-timer,.ft .clock-stat-v,.ft .clock-blinds-label.break-color{ color:#14120d; }
+.ft .clock-timer.break-color,.ft .clock-blinds-label,.ft .clock-break-label{ color:#a86f00; }
+.ft .clk-landscape .clk-land-ante{ color:rgba(168,111,0,.85); }
+.ft .clock-level-label,.ft .clock-stat-l{ color:rgba(20,18,13,.5); }
+.ft .clock-next-label{ color:rgba(20,18,13,.7); }
+.ft .clock-bar{ background:rgba(20,18,13,.1); } .ft .clock-bar-fill{ background:#a86f00; }
+.ft .clk-prizes{ background:linear-gradient(180deg,rgba(168,111,0,.1),rgba(168,111,0,.26));border-top-color:rgba(168,111,0,.55); }
+.ft .clk-prize.p1{ color:#a86f00; } .ft .clk-prize.p2{ color:#5f5f5f; } .ft .clk-prize.p3{ color:#a5571a; } .ft .clk-prize.rest{ color:#14120d; }
+.ft [style*="color:rgba(255,255,255,.8)"]{ color:#14120d!important; }
+.ft [style*="color:rgba(255,255,255,.3)"]{ color:rgba(20,18,13,.5)!important; }
+.ft [style*="border-top:1px solid rgba(255,255,255"]{ border-top-color:rgba(20,18,13,.14)!important; }
+.ft button[style*="rgba(255,255,255,.1"],.ft button[style*="rgba(255,255,255,.07"]{ background:rgba(20,18,13,.07)!important;border-color:rgba(20,18,13,.28)!important;color:#14120d!important; }
+.ft button[style*="color:#F5A800"]{ color:#a86f00!important;border-color:rgba(168,111,0,.5)!important; }
 </style>
 
 <style>
@@ -1669,6 +1685,8 @@ function addonInPlay(levels, idx){
   }
   return true;
 }
+// Mesa Final no relógio: etapa com mais de 9 inscritos em que restam 9 ou menos (e pelo menos 1) em jogo
+function clockIsFinalTable(entries, inPlay){ return entries>9 && inPlay>=1 && inPlay<=9; }
 // Jogadores ainda na mesa: inscritos sem colocação (nem no rascunho do floor, nem no resultado)
 function playersInPlay(s){
   const dr = s.draft||[], rs = s.results||[];
@@ -6926,6 +6944,9 @@ function renderClock(){
   const totalAddon = records.reduce((n,r)=>n+addonCount(r),0);
   const totalEntries = ins.length;
   const totalRebuys  = totalRS+totalRD;
+  // Mesa Final: restam ≤ 9 jogadores numa etapa que começou com mais de 9 → tema claro
+  const ftMode = clockIsFinalTable(totalEntries, playersInPlay(s));
+  const ftBadge = ftMode ? `<div class="clk-badge">♠ Mesa Final ♠</div>` : "";
 
   const fmtTime = (m,sc) => `${String(m).padStart(2,"0")}:${String(sc).padStart(2,"0")}`;
   const blindLabel = isBreak ? "INTERVALO" : `${fmtChips(level.sb)} / ${fmtChips(level.bb)}${level.ante?` ANTE ${fmtChips(level.ante)}`:""}`;
@@ -6969,7 +6990,7 @@ function renderClock(){
     </div>
   </div>`;
 
-  const levelFrag = `<div class="clock-level-label">${roundLabel}</div>`;
+  const levelFrag = `${ftBadge}<div class="clock-level-label">${roundLabel}</div>`;
   const blindsFrag = `<div class="clock-blinds-label ${isBreak?"break-color":""}" style="margin-top:2px">${blindLabel}</div>`;
 
   const timerFrag = (id,landId) => `
@@ -7006,7 +7027,7 @@ function renderClock(){
       <button id="clk-close"      style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center">✕</button>
     </div>`;
 
-  return `<div class="clock-screen${prizeCls}" id="clock-screen">
+  return `<div class="clock-screen${prizeCls}${ftMode?" ft":""}" id="clock-screen">
     ${topBtns}
     ${prizeFrag}
 
@@ -7035,7 +7056,7 @@ function renderClock(){
       <div class="clk-land-center" style="padding:12px 0">
         <!-- Round + blinds ABOVE -->
         <div style="text-align:center;margin-bottom:4px">
-          <div class="clock-level-label clk-land-round">${roundLabel}</div>
+          ${ftBadge}<div class="clock-level-label clk-land-round">${roundLabel}</div>
           <div class="clock-blinds-label clk-land-blinds ${isBreak?"break-color":""}">${blindMain}</div>
           ${anteLine}
         </div>
