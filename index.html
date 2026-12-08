@@ -4153,6 +4153,78 @@ function renderClockBanner(){
   }).join("");
 }
 
+// FTCHANCE-START
+// Quem ainda pode chegar à mesa final (top 9 do ranking geral) nas etapas que faltam.
+// ranked: [{uid,total}] já em ordem do ranking geral; R: etapas regulares restantes. Máx. por etapa = 25 pts (1º).
+function ftChanceCalc(ranked, R, maxPer){
+  maxPer = maxPer || 25;
+  const gain = R*maxPer, n = ranked.length;
+  if(n<=9 || R<1) return null;
+  const T9 = ranked[8].total, T10 = ranked[9].total;
+  const posFor = pts => { if(getPts(10)>=pts) return 10; for(let pos=9; pos>=1; pos--){ if(getPts(pos)>=pts) return pos; } return 1; };   // pior colocação que ainda rende os pontos (10 = só participar)
+  const inside = [], chasing = [];
+  ranked.forEach((r,i)=>{
+    if(i<9){
+      const canPass = ranked.filter(q=>q.uid!==r.uid && q.total+gain>=r.total).length;   // quem ainda pode igualar/ultrapassar
+      inside.push({uid:r.uid, rank:i+1, total:r.total, lead:r.total-T10, safe: canPass<9});
+    } else {
+      const M = r.total+gain;
+      if(M<T9) return;                                   // sem chance matemática
+      const need = T9-r.total+1;                         // pontos para ficar acima do 9º atual
+      const tieOnly = need>gain;                         // só empatando com o 9º e vencendo o desempate
+      const per = Math.ceil(Math.max(need,1)/R);
+      chasing.push({uid:r.uid, rank:i+1, total:r.total, gap:T9-r.total, need:Math.min(need,gain), tieOnly, perStagePos: tieOnly?1:posFor(per), perStagePts: per});
+    }
+  });
+  return {R, T9, T10, inside, chasing, out: n-9-chasing.length};
+}
+// FTCHANCE-END
+function ftChanceRemaining(){
+  return DB.stages.filter(s=>!s.isFinal && s.status!=="finished" && (s.season||DATA_SEASON)===ACTIVE_SEASON).length;
+}
+function ftChanceInfo(){
+  if(!getNextFinal()) return null;
+  const R = ftChanceRemaining();
+  if(R<1 || R>2) return null;
+  return ftChanceCalc(calcRankGeral().map(r=>({uid:r.p.uid,total:r.total})), R);
+}
+function getNextFinal(){ return DB.stages.some(s=>s.isFinal && s.status!=="finished" && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
+function renderFTChanceBanner(){
+  const d = ftChanceInfo(); if(!d) return "";
+  const sub = d.R===1 ? "Última etapa antes da final" : "Faltam "+d.R+" etapas antes da final";
+  return `<button id="btn-ft-chance" class="ft-prize" style="border-color:rgba(46,204,113,.45);background:linear-gradient(135deg,rgba(46,204,113,.16),rgba(46,204,113,.04))">
+    <span class="ft-prize-ic">🎯</span>
+    <span class="ft-prize-tx"><span class="ft-prize-t" style="color:#5be38f">Corrida pela mesa final</span><span class="ft-prize-s">${sub} · ${d.chasing.length} ainda ${d.chasing.length===1?"tem":"têm"} chance de entrar no top 9</span></span>
+    <span class="ft-prize-v" style="color:#5be38f">›</span>
+  </button>`;
+}
+function openFTChanceModal(){
+  const wrap = document.getElementById("result-modal"); if(!wrap) return;
+  const d = ftChanceInfo(); if(!d){ return; }
+  const nm = uid => { const p=getP(uid)||{}; return p.nickname||p.name||"?"; };
+  const st = d.R===1 ? "na etapa que falta" : "nas "+d.R+" etapas que faltam";
+  const row = (left, right, sub) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)"><div style="min-width:0"><div style="font-weight:700;color:#fff;font-size:15px">${left}</div>${sub?`<div style="font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.35">${sub}</div>`:""}</div><div style="text-align:right;font-size:13px;flex-shrink:0;color:var(--text)">${right}</div></div>`;
+  const insideRows = d.inside.map(x=>row(`${x.rank}º ${nm(x.uid)}`, x.safe?'<span style="color:#5be38f;font-weight:700">Garantido</span>':'<span style="color:var(--yellow);font-weight:700">Ameaçado</span>',
+    `${x.total} pts · ${x.safe?"ninguém mais alcança":"+"+x.lead+" pts sobre o 10º"+(x.lead<=0?" (empatado)":"")}`)).join("");
+  const chRows = d.chasing.map(x=>{
+    const what = x.tieOnly ? `Precisa vencer tudo e ganhar no desempate`
+      : d.R===1 ? `Precisa de <b style="color:#fff">${x.need} pts</b> → ${x.perStagePos>9?"só participar":"terminar no <b style=\"color:#fff\">top "+x.perStagePos+"</b>"}`
+      : `Precisa de <b style="color:#fff">${x.need} pts</b> nas ${d.R} etapas ${x.perStagePos>9?"":"(≈ top "+x.perStagePos+" em cada)"}`;
+    return row(`${x.rank}º ${nm(x.uid)}`, `${x.total} pts`, what+` · ${x.gap} pts atrás do 9º`);
+  }).join("");
+  wrap.innerHTML = `<div class="ov ov-center" id="ftc-ov"><div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto">
+    <div class="mtitle">🎯 Corrida pela mesa final</div>
+    <div style="font-size:13.5px;color:var(--muted);margin-bottom:12px;line-height:1.45">Mesa final = top 9 do ranking geral. O 9º colocado tem hoje <b style="color:#fff">${d.T9} pts</b>. Cada etapa vale até 25 pts (1º lugar).</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:6px 0 2px">Hoje no top 9</div>${insideRows}
+    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:16px 0 2px">Ainda com chance (${d.chasing.length})</div>${chRows||'<div style="padding:10px 0;color:var(--muted);font-size:14px">Ninguém fora do top 9 alcança matematicamente.</div>'}
+    <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.45">Cálculo do mínimo ${st}, considerando que quem está no top 9 não pontua. Se os rivais também somarem, é preciso mais. Empates de pontos são decididos pelo critério de desempate do ranking.${d.out?` ${d.out} jogador${d.out!==1?"es":""} já sem chance matemática.`:""}</div>
+    <button class="btn by fw" id="ftc-close" style="margin-top:14px">Fechar</button>
+  </div></div>`;
+  const close = ()=>{ wrap.innerHTML=""; };
+  wrap.querySelector("#ftc-close").addEventListener("click", close);
+  wrap.querySelector("#ftc-ov").addEventListener("click", e=>{ if(e.target.id==="ftc-ov") close(); });
+}
+
 // Banner "Premiação final de temporada" (pote acumulado) — usado no celular e no tablet/desktop
 function renderFTPrizeBanner(){
   const pot = DB.stages.filter(s=>s.status==="finished"&&!s.isFinal&&((s.season||DATA_SEASON)===ACTIVE_SEASON)).reduce((sum,s)=>sum+getFTContribution(s),0) * ftFactor(ACTIVE_SEASON);
@@ -4264,7 +4336,7 @@ function renderHomeDesktop(){
   return `<div>
     ${heroHtml}
     <div style="padding:20px 28px 0">${renderRecapBanner()}</div>
-    <div class="home-top">${heroCard}${geralTop.length?renderFTPrizeBanner():""}</div>
+    <div class="home-top">${heroCard}${geralTop.length?"<div>"+renderFTPrizeBanner()+renderFTChanceBanner()+"</div>":""}</div>
     <div class="home-grid" style="margin-bottom:16px">${colNL}${colKO}</div>
     <div class="home-grid">${colGeral}${colHOF}</div>
     ${geralTop.length?renderStatsBanner():""}
@@ -4306,7 +4378,7 @@ function renderHome(){
       ${isLive(next)?`<div style="margin-top:8px;overflow-x:auto;white-space:nowrap;padding-bottom:4px">${(next.inscriptions||[]).map(uid=>{const pl=getP(uid)||{name:'?',nickname:'?'};return '<span style="display:inline-flex;align-items:center;gap:5px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:3px 8px 3px 3px;margin-right:4px;font-size:11px;color:#fff;white-space:nowrap">'+AV(uid)+pl.nickname+'</span>';}).join('')}</div>`:""}
     </div>`:""}
     ${geralTop.length?`<div class="mb10">
-      ${renderFTPrizeBanner()}
+      ${renderFTPrizeBanner()}${renderFTChanceBanner()}
       <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🏅 Líderes Ranking Geral<span data-goto="ranking" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
       <div class="rl">${geralTop.map((r,i)=>`<div class="rr" data-profile="${r.p.uid}" style="cursor:pointer">
         <div class="rpos ${pcls(i)}">${i+1}</div>${AV(r.p.uid)}
@@ -10185,6 +10257,7 @@ function bindEvents(){
 
   // FT Prize: open from Ranking page and Home page
   document.getElementById("btn-ft-prize")?.addEventListener("click",()=>{ FT_PRIZE_VIEW=true; render(); });
+  document.getElementById("btn-ft-chance")?.addEventListener("click", openFTChanceModal);
   document.getElementById("btn-ft-prize-home")?.addEventListener("click",()=>{ FT_PRIZE_VIEW=true; TAB="ranking"; render(); });
   document.getElementById("btn-ft-prize-back")?.addEventListener("click",()=>{ FT_PRIZE_VIEW=false; render(); });
   document.getElementById("btn-season-summary")?.addEventListener("click",()=>{ SUMMARY_VIEW=true; render(); window.scrollTo(0,0); });
