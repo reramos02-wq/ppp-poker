@@ -440,7 +440,7 @@ var _authTimeout = setTimeout(function(){
     height:var(--avail-h);
   }
   /* Tempo e blinds grandes: escalam com a altura LIVRE e a largura da tela (tablet/computador) */
-  .clk-landscape .clk-land-timer{ font-size:clamp(100px,min(calc(var(--avail-h)*.46),27vw),540px); margin:0; }
+  .clk-landscape .clk-land-timer{ font-size:clamp(100px,min(calc(var(--avail-h)*.46),25vw),540px); margin:0; }
   .clk-landscape .clk-land-blinds{ font-size:clamp(32px,min(calc(var(--avail-h)*.16),9vw),170px); line-height:1; }
   .clk-landscape .clk-land-ante{ font-size:clamp(16px,min(calc(var(--avail-h)*.07),4vw),72px); letter-spacing:3px; margin-top:.15em;
     font-family:'Barlow Condensed',sans-serif;font-weight:700;color:rgba(245,168,0,.75);line-height:1; }
@@ -2094,6 +2094,8 @@ let TAB           = "home";
 let CLOCK_STAGE_ID = null; // stage id for the blind clock view
 let EXPANDED      = null;
 let STAGE_DETAIL  = null;
+let CAL_VIEW      = false;   // Etapas > Calendário
+let CAL_MONTH     = null;    // 'YYYY-MM' do mês exibido
 let MENU_OPEN     = false;
 let ADMIN_TAB          = "stages";
 let ADMIN_STAGE_DETAIL = null; // stage id expanded in admin
@@ -5059,6 +5061,7 @@ function renderStages(){
     BUYIN_MGMT = null; BUYIN_PLAYER = null;
   }
   if(STAGE_DETAIL) return renderStageDetail(STAGE_DETAIL);
+  if(CAL_VIEW) return renderStagesCalendar();
   const upcoming = DB.stages.filter(s=>s.status==="upcoming").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const nextId = getNextStage()?.id || null;
   const seasonView = DB.stages.filter(s=>(s.season||DATA_SEASON)===ACTIVE_SEASON);
@@ -5067,6 +5070,7 @@ function renderStages(){
     <div><div class="st">Eta<span class="ac">pas</span></div><div class="ss">Calendário da temporada</div></div>
     ${seasonSwitcher()}
   </div><div class="dv"></div>
+  <button class="btn bo fw mb10" id="btn-open-cal" style="border-color:var(--yellow);color:var(--yellow);justify-content:space-between;padding:14px 16px"><span>📅 Calendário</span><span>›</span></button>
   ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button>`:""}
   ${seasonView.length===0?'<div class="empty">Nenhuma etapa cadastrada em '+ACTIVE_SEASON+'.</div>':''}
   ${seasonView.map(s=>{
@@ -5088,6 +5092,89 @@ function renderStages(){
     </div>`;
   }).join("")}
   </div>`;
+}
+
+// ── CALENDÁRIO DAS ETAPAS ─────────────────────────────────────────────────────
+function calStages(){ return DB.stages.filter(s=>s.date && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
+function renderStagesCalendar(){
+  const list = calStages();
+  if(!CAL_MONTH || !/^\d{4}-\d{2}$/.test(CAL_MONTH)){
+    const nx = list.filter(s=>s.status!=="finished").map(s=>s.date).sort()[0] || (list.map(s=>s.date).sort().pop());
+    const nowM = new Date().toISOString().slice(0,7);
+    CAL_MONTH = (nx||"").slice(0,7) || (nowM.slice(0,4)===ACTIVE_SEASON ? nowM : ACTIVE_SEASON+"-01");
+  }
+  const [y,m] = CAL_MONTH.split("-").map(Number);
+  const first = new Date(y,m-1,1), days = new Date(y,m,0).getDate(), off = first.getDay();
+  const mName = first.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const byDay = {};
+  list.filter(s=>s.date.slice(0,7)===CAL_MONTH).forEach(s=>{ (byDay[+s.date.slice(8,10)] = byDay[+s.date.slice(8,10)]||[]).push(s); });
+  const today = new Date(), isCurM = today.getFullYear()===y && today.getMonth()+1===m;
+  let cells = ["D","S","T","Q","Q","S","S"].map(d=>`<div style="text-align:center;font-size:11px;color:var(--muted);font-weight:700;padding:4px 0">${d}</div>`).join("");
+  for(let i=0;i<off;i++) cells += "<div></div>";
+  for(let d=1; d<=days; d++){
+    const ss = byDay[d]||[]; const done = ss.length && ss.every(x=>x.status==="finished");
+    const fin = ss.some(x=>x.isFinal);
+    const bg = ss.length ? (done?"rgba(46,204,113,.14)":"rgba(245,168,0,.16)") : "transparent";
+    const bd = ss.length ? (done?"#2ecc71":"var(--yellow)") : (isCurM&&today.getDate()===d?"var(--muted)":"var(--border)");
+    cells += `<div ${ss.length?`data-cal-stage="${ss[0].id}"`:""} style="aspect-ratio:1;border:1px solid ${bd};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;${ss.length?"cursor:pointer":""}">
+      <span style="font-size:15px;font-weight:700;color:${ss.length?"#fff":"var(--muted)"}">${d}</span>
+      ${ss.length?`<span style="font-size:12px;line-height:1">${done?"✅":fin?"🏆":"♠"}</span>`:""}</div>`;
+  }
+  const monthList = Object.keys(byDay).map(Number).sort((a,b)=>a-b).flatMap(d=>byDay[d]);
+  return `<div class="sec">
+    <button data-cal-back style="display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--muted);cursor:pointer;font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:0 0 10px">‹ Todas as etapas</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div class="st">Calen<span class="ac">dário</span></div><div class="ss">Temporada ${ACTIVE_SEASON}</div></div>${seasonSwitcher()}
+    </div><div class="dv"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <button class="btn bo" data-cal-nav="-1" style="padding:8px 14px">‹</button>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:20px;color:#fff">${mName.charAt(0).toUpperCase()+mName.slice(1)}</div>
+      <button class="btn bo" data-cal-nav="1" style="padding:8px 14px">›</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px">${cells}</div>
+    <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span>♠ Etapa marcada</span><span>✅ Concluída</span><span>🏆 Final</span></div>
+    ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn">${s.status==="finished"?"✅ ":""}${s.name}${s.isFinal?" 🏆":""}</div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
+    <button class="btn by fw" id="btn-cal-export" style="margin-top:8px"${list.length?"":" disabled"}>📲 Adicionar ao calendário do aparelho (${list.length})</button>
+  </div>`;
+}
+function icsEsc(t){ return String(t==null?"":t).replace(/\\/g,"\\\\").replace(/;/g,"\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n"); }
+function buildStagesIcs(list){
+  const pad=n=>String(n).padStart(2,"0");
+  const stamp = new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
+  const L = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//PPP Poker//Etapas//PT-BR","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:PPP Poker "+ACTIVE_SEASON];
+  list.forEach(s=>{
+    const d = s.date.replace(/-/g,"");
+    L.push("BEGIN:VEVENT","UID:"+s.id+"@ppp-poker","DTSTAMP:"+stamp);
+    const tm = /^(\d{1,2}):(\d{2})/.exec(s.time||"");
+    if(tm){
+      const sh=+tm[1], sm=+tm[2], end=new Date(2000,0,1,sh+6,sm);
+      const e6 = end.getDate()!==1 ? "T235900" : "T"+pad(end.getHours())+pad(end.getMinutes())+"00";
+      L.push("DTSTART;TZID=America/Sao_Paulo:"+d+"T"+pad(sh)+pad(sm)+"00","DTEND;TZID=America/Sao_Paulo:"+d+e6);
+    } else {
+      const nx = new Date(s.date+"T12:00:00"); nx.setDate(nx.getDate()+1);
+      L.push("DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+nx.getFullYear()+pad(nx.getMonth()+1)+pad(nx.getDate()));
+    }
+    L.push("SUMMARY:"+icsEsc("♠ PPP Poker · "+s.name+(s.isFinal?" 🏆":"")));
+    const loc=[s.location,s.address].filter(Boolean).join(" - "); if(loc) L.push("LOCATION:"+icsEsc(loc));
+    L.push("DESCRIPTION:"+icsEsc(typeLbl(s.type)+(s.isFinal?" · Mesa Final":"")));
+    L.push("END:VEVENT");
+  });
+  L.push("END:VCALENDAR");
+  // dobra linhas >75 bytes (RFC 5545)
+  return L.map(l=>{ if(l.length<=73) return l; let o="",r=l; o=r.slice(0,73); r=r.slice(73); while(r.length){ o+="\r\n "+r.slice(0,72); r=r.slice(72);} return o; }).join("\r\n")+"\r\n";
+}
+async function exportStagesToCalendar(){
+  const list = calStages().sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+  if(!list.length){ showToast("Nenhuma etapa para exportar","#e74c3c"); return; }
+  const name = "ppp-poker-"+ACTIVE_SEASON+".ics";
+  const blob = new Blob([buildStagesIcs(list)],{type:"text/calendar;charset=utf-8"});
+  try{
+    const f = new File([blob], name, {type:"text/calendar"});
+    if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:"Etapas PPP Poker "+ACTIVE_SEASON}); return; }
+  }catch(err){ if(err && err.name==="AbortError") return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  showToast("Arquivo do calendário gerado — abra para adicionar","#2ecc71");
 }
 
 function renderStageDetail(sid){
@@ -7089,7 +7176,7 @@ function renderClock(){
         ${levelsUntilBreak ? `
         <div style="border-top:1px solid rgba(255,255,255,.08);padding-top:16px">
           <div style="font-family:'Barlow Condensed',sans-serif;font-size:clamp(9px,1.6vw,14px);letter-spacing:2.5px;color:rgba(255,255,255,.3);text-transform:uppercase;margin-bottom:8px">Break em</div>
-          <div class="clock-break-label" style="font-size:clamp(26px,4.4vw,60px);line-height:1">${levelsUntilBreak} ${levelsUntilBreak!==1?"níveis":"nível"}</div>
+          <div class="clock-break-label" style="font-size:clamp(22px,3.6vw,60px);line-height:1;white-space:nowrap">${levelsUntilBreak} ${levelsUntilBreak!==1?"níveis":"nível"}</div>
         </div>` : ""}
       </div>
 
@@ -8699,7 +8786,7 @@ function bindEvents(){
     if(NOTIF_OPT_IN) window.disableNotifications();
     else window.enableNotifications();
   });
-  document.querySelectorAll("[data-tab]").forEach(btn=>{btn.addEventListener("click",()=>{TAB=btn.dataset.tab;EXPANDED=null;STAGE_DETAIL=null;MENU_OPEN=false;render();window.scrollTo(0,0);});});
+  document.querySelectorAll("[data-tab]").forEach(btn=>{btn.addEventListener("click",()=>{TAB=btn.dataset.tab;EXPANDED=null;STAGE_DETAIL=null;CAL_VIEW=false;MENU_OPEN=false;render();window.scrollTo(0,0);});});
   document.getElementById("btn-install-app")?.addEventListener("click",()=>{
     MENU_OPEN=false;
     document.getElementById("more-menu")?.classList.remove("open");
@@ -8714,7 +8801,7 @@ function bindEvents(){
     document.getElementById("btn-more")?.classList.toggle("menu-open",MENU_OPEN);
   });
   document.querySelectorAll("[data-more-stats]").forEach(el=>{el.addEventListener("click",()=>{TAB="ranking";STATS_VIEW=true;FT_PRIZE_VIEW=false;EXPANDED=null;STAGE_DETAIL=null;MENU_OPEN=false;render();window.scrollTo(0,0);});});
-  document.querySelectorAll("[data-more-tab]").forEach(el=>{el.addEventListener("click",()=>{TAB=el.dataset.moreTab;EXPANDED=null;STAGE_DETAIL=null;MENU_OPEN=false;render();window.scrollTo(0,0);});});
+  document.querySelectorAll("[data-more-tab]").forEach(el=>{el.addEventListener("click",()=>{TAB=el.dataset.moreTab;EXPANDED=null;STAGE_DETAIL=null;CAL_VIEW=false;MENU_OPEN=false;render();window.scrollTo(0,0);});});
   document.getElementById("menu-backdrop")?.addEventListener("click",()=>{
     MENU_OPEN=false;
     document.getElementById("more-menu")?.classList.remove("open");
@@ -8727,6 +8814,13 @@ function bindEvents(){
   document.querySelectorAll("[data-detail]").forEach(el=>{
     el.addEventListener("click",()=>{STAGE_DETAIL=el.dataset.detail;render();window.scrollTo(0,0);});
   });
+  document.getElementById("btn-open-cal")?.addEventListener("click",()=>{CAL_VIEW=true;CAL_MONTH=null;render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-cal-back]").forEach(el=>el.addEventListener("click",()=>{CAL_VIEW=false;render();window.scrollTo(0,0);}));
+  document.querySelectorAll("[data-cal-nav]").forEach(el=>el.addEventListener("click",()=>{
+    const [y,m]=CAL_MONTH.split("-").map(Number); const d=new Date(y,m-1+Number(el.dataset.calNav),1);
+    CAL_MONTH=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); render();}));
+  document.querySelectorAll("[data-cal-stage]").forEach(el=>el.addEventListener("click",()=>{STAGE_DETAIL=el.dataset.calStage;render();window.scrollTo(0,0);}));
+  document.getElementById("btn-cal-export")?.addEventListener("click",exportStagesToCalendar);
   document.querySelectorAll("[data-back-stages]").forEach(el=>{
     el.addEventListener("click",()=>{STAGE_DETAIL=null;render();window.scrollTo(0,0);});
   });
@@ -10368,15 +10462,13 @@ window.addEventListener("resize",()=>{
 
 // ── FIREBASE AUTH GATE ────────────────────────────────────────────────────────
 // Show error if Firebase fails to connect
+let _lastRejToast = 0;
 window.addEventListener('unhandledrejection', function(e){
-  if(e.reason && e.reason.code && e.reason.code.includes('firebase')){
-    document.getElementById('app').innerHTML =
-      '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0e0e0e">' +
-      '<div style="text-align:center;color:#e74c3c;font-family:Barlow Condensed,sans-serif">' +
-      '<div style="font-size:40px;margin-bottom:12px">⚠️</div>' +
-      '<div style="font-size:20px;font-weight:700;letter-spacing:1px;margin-bottom:8px">Erro de conexão Firebase</div>' +
-      '<div style="font-size:13px;color:#666">Verifique o appId no código.<br>' + e.reason.code + '</div>' +
-      '</div></div>';
+  const code = e.reason && e.reason.code;
+  if(code && String(code).includes('firebase')){
+    console.warn("Firebase:", code);
+    const now = Date.now();
+    if(now - _lastRejToast > 8000){ _lastRejToast = now; try{ showToast("Falha de conexão. Tentando de novo…","#e74c3c"); }catch(_){} }
   }
 });
 
