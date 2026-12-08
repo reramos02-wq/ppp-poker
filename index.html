@@ -6070,10 +6070,10 @@ function renderBuyinMgmt(){
     ${tabsHtml}`;
 
   let body = "";
-  if(BUYIN_TAB==="entradas")       body = renderBuyinEntradas(s);
-  else if(BUYIN_TAB==="custos")    body = renderBuyinCustos(s);
+  if(BUYIN_TAB==="custos")    body = renderBuyinCustos(s);
   else if(BUYIN_TAB==="premiacao") body = renderBuyinPremiacao(s);
   else if(BUYIN_TAB==="geral")     body = renderBuyinGeral(s);
+  else                             body = renderBuyinEntradas(s);   // "entradas" e qualquer valor desconhecido
 
   return `<div class="sec">${header}${body}</div>`;
 }
@@ -8767,7 +8767,7 @@ function bindEvents(){
     btn.addEventListener("click", ()=>{
       BUYIN_MGMT = btn.dataset.buyinMgmt;
       BUYIN_PLAYER = null;
-      BUYIN_TAB = "list";
+      BUYIN_TAB = "entradas";
       render();
     });
   });
