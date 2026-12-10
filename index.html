@@ -5157,7 +5157,7 @@ function renderStages(){
     ${seasonSwitcher()}
   </div><div class="dv"></div>
   <button class="btn bo fw mb10" id="btn-open-cal" style="border-color:var(--yellow);color:var(--yellow);justify-content:space-between;padding:14px 16px"><span>📅 Calendário</span><span>›</span></button>
-  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button>`:""}
+  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button><button class="btn bo fw mb10" id="btn-import-cal">📥 Importar calendário</button>`:""}
   ${seasonView.length===0?'<div class="empty">Nenhuma etapa cadastrada em '+ACTIVE_SEASON+'.</div>':''}
   ${seasonView.map(s=>{
     const ins  = s.inscriptions||[];
@@ -8092,6 +8092,88 @@ function openStageModal(stage=null){
   });
 }
 
+// IMPORTCAL-START
+// Importa calendário colado (uma etapa por linha): data (dd/mm ou dd/mm/aaaa), formato (NLH/PKO), horário opcional, "final" opcional.
+function parseCalendarImport(text, season, defTime){
+  const rows = [];
+  String(text||"").split(/\r?\n/).forEach((raw,i)=>{
+    const line = raw.trim(); if(!line) return;
+    const dm = /(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/.exec(line);
+    const row = {line:i+1, raw:line, err:null};
+    if(!dm){ row.err="sem data"; rows.push(row); return; }
+    let y = dm[3] ? +dm[3] : +season; if(y<100) y+=2000;
+    const mo=+dm[2], d=+dm[1];
+    const dt = new Date(y, mo-1, d);
+    if(mo<1||mo>12||dt.getMonth()!==mo-1||dt.getDate()!==d){ row.err="data inválida"; rows.push(row); return; }
+    row.date = y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+    row.isFinal = /final/i.test(line);
+    const rest = line.replace(dm[0]," ");
+    const isKo = /\bpko\b|knock|\bko\b/i.test(rest), isNl = /\bnlh\b|\bnl\b|hold/i.test(rest);
+    if(isKo && isNl){ row.err="formato ambíguo"; rows.push(row); return; }
+    if(!isKo && !isNl && !row.isFinal){ row.err="formato não identificado (NLH ou PKO)"; rows.push(row); return; }
+    row.type = isKo ? "knockout" : "nlholdem";
+    const tm = /(\d{1,2})\s*(?::|h)\s*(\d{2})/i.exec(rest);
+    row.time = tm ? String(+tm[1]).padStart(2,"0")+":"+tm[2] : (defTime||"19:00");
+    const nm = /^\s*(\d{1,3})\s+\d{1,2}[\/\-.]\d/.exec(line);
+    row.num = nm ? +nm[1] : null;
+    rows.push(row);
+  });
+  // numeração: usa o número da linha quando existe, senão sequência das não-finais
+  let seq = 0;
+  rows.filter(r=>!r.err).sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{
+    if(r.isFinal){ r.name = "Final Table"; }
+    else { seq++; r.name = "Etapa "+(r.num||seq); }
+  });
+  return rows;
+}
+// IMPORTCAL-END
+function openImportCalModal(){
+  const el = document.getElementById("admin-modal"); if(!el) return;
+  el.innerHTML = `<div class="ov" id="ic-ov"><div class="modal" style="max-height:90vh;overflow-y:auto;max-width:560px">
+    <div class="mtitle">📥 Importar calendário</div>
+    <div style="font-size:13.5px;color:var(--muted);line-height:1.45;margin-bottom:10px">Cole uma etapa por linha. Exemplo: <b style="color:#fff">12/01 NLH</b> · <b style="color:#fff">26/01 PKO 19:00</b> · <b style="color:#fff">18/12 Final</b>. Sem horário, vale 19:00. Estrutura (buy-in, rebuy, add-on) usa o padrão de cada formato.</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px">Temporada: <select id="ic-y" style="background:var(--bg);color:#fff;border:1px solid var(--border);border-radius:6px;padding:6px 10px"><option>${ACTIVE_SEASON}</option><option>${Number(ACTIVE_SEASON)+1}</option></select></div>
+    <textarea id="ic-t" rows="9" placeholder="1  12/01  NLH&#10;2  26/01  PKO&#10;..." style="width:100%;background:var(--bg);color:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:monospace;font-size:14px"></textarea>
+    <div id="ic-prev" style="margin-top:10px"></div>
+    <div style="display:flex;gap:10px;margin-top:12px"><button class="btn bo" id="ic-cancel" style="flex:1">Cancelar</button><button class="btn by" id="ic-ok" style="flex:2" disabled>Importar</button></div>
+  </div></div>`;
+  let ready = []; const yNow=new Date().getFullYear(); let IC_YEAR = String((Number(ACTIVE_SEASON)===yNow && new Date().getMonth()>=9) ? yNow+1 : ACTIVE_SEASON);
+  const refresh = () => {
+    const rows = parseCalendarImport(document.getElementById("ic-t").value, IC_YEAR, "19:00");
+    const exist = new Set(DB.stages.filter(x=>String(x.season||DATA_SEASON)===IC_YEAR).map(x=>x.date));
+    const seen = new Set();
+    rows.forEach(r=>{ if(r.err) return;
+      if(r.date.slice(0,4)!==IC_YEAR) r.err="ano diferente da temporada "+IC_YEAR;
+      else if(exist.has(r.date)) r.err="já existe etapa nesta data";
+      else if(seen.has(r.date)) r.err="data repetida na lista";
+      seen.add(r.date); });
+    ready = rows.filter(r=>!r.err).sort((a,b)=>a.date.localeCompare(b.date));
+    const bad = rows.filter(r=>r.err);
+    document.getElementById("ic-prev").innerHTML = rows.length ? `
+      <div style="font-size:13px;margin-bottom:6px"><b style="color:#5be38f">${ready.length} etapa${ready.length!==1?"s":""} para importar</b>${bad.length?` · <b style="color:#e74c3c">${bad.length} com problema</b>`:""}</div>
+      ${ready.map(r=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:4px 0;border-bottom:1px solid var(--border)"><span><b style="color:#fff">${r.name}</b> · ${fmtD(r.date)} ${r.time}</span><span style="color:var(--muted)">${r.isFinal?"🏆 Final":typeLbl(r.type)}</span></div>`).join("")}
+      ${bad.map(r=>`<div style="font-size:13px;color:#e74c3c;padding:4px 0">Linha ${r.line}: ${r.err} — “${r.raw.slice(0,40)}”</div>`).join("")}` : "";
+    document.getElementById("ic-ok").disabled = !ready.length;
+    document.getElementById("ic-ok").textContent = ready.length ? "Importar "+ready.length+" etapa"+(ready.length!==1?"s":"") : "Importar";
+  };
+  document.getElementById("ic-y").value = IC_YEAR;
+  document.getElementById("ic-y").addEventListener("change", e=>{ IC_YEAR = e.target.value; refresh(); });
+  document.getElementById("ic-t").addEventListener("input", refresh);
+  document.getElementById("ic-cancel").addEventListener("click", closeAdminModal);
+  document.getElementById("ic-ov").addEventListener("click",e=>{ if(e.target.id==="ic-ov") closeAdminModal(); });
+  document.getElementById("ic-ok").addEventListener("click",()=>{
+    if(!ready.length) return;
+    const ko = stKoDefaults();
+    const mk = r => {
+      const txt = structToText(textToStruct(DEFAULT_RULES[r.type]), r.type, ko.per);
+      return {id:mkId(), name:r.name, date:r.date, time:r.time, location:"", address:"", type:r.type, isFinal:!!r.isFinal,
+        buyin:txt.buyin, rebuy:txt.rebuy, addon:txt.addon, timechip:txt.timechip, season:IC_YEAR, status:"upcoming", inscriptions:[], results:[]};
+    };
+    DB.stages = [...DB.stages, ...ready.map(mk)].sort((a,b)=>a.date.localeCompare(b.date));
+    save(); closeAdminModal(); render(); showToast(ready.length+" etapas importadas","#2ecc71");
+  });
+}
+
 function closeAdminModal(){ const el=document.getElementById("admin-modal"); if(el)el.innerHTML=""; }
 
 // Full-screen confirmation for adding RS/RD (big button, hard to miss)
@@ -8920,6 +9002,7 @@ function bindEvents(){
   document.querySelectorAll("[data-profile]").forEach(el=>{el.addEventListener("click",()=>showProfile(el.dataset.profile));});
   document.getElementById("btn-new-stage")?.addEventListener("click",()=>openStageModal());
   document.getElementById("btn-new-stage-list")?.addEventListener("click",()=>openStageModal());
+  document.getElementById("btn-import-cal")?.addEventListener("click",openImportCalModal);
   // Admin stage list: click card to expand
   document.querySelectorAll("[data-admin-stage]").forEach(card=>{
     card.addEventListener("click", e=>{
