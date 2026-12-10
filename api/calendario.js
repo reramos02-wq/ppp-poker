@@ -5,7 +5,7 @@ const TYPE_SHORT = { knockout: 'PKO', nlholdem: 'NLH' };
 const TYPE = { knockout: 'Progressive Knockout (PKO)', nlholdem: "NL Hold'em" };
 
 const esc = t => String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-const fold = l => { if (l.length <= 73) return l; let o = l.slice(0, 73), r = l.slice(73); while (r.length) { o += '\r\n ' + r.slice(0, 72); r = r.slice(72); } return o; };
+const fold = l => { let out = '', cur = '', n = 0; for (const ch of l) { const b = Buffer.byteLength(ch); if (n + b > 74) { out += cur + '\r\n '; cur = ''; n = 1; } cur += ch; n += b; } return out + cur; };
 const pad = n => String(n).padStart(2, '0');
 
 function buildIcs(events, now) {
@@ -59,7 +59,7 @@ async function handler(req, res) {
     const ics = buildIcs(eventsFromDocs(await r.json()));
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
     res.setHeader('Content-Disposition', 'inline; filename="ppp-poker.ics"');
-    res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=3600');
+    res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=300');
     res.status(200).send(ics);
   } catch (e) {
     res.setHeader('Cache-Control', 'no-store');
