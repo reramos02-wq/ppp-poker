@@ -5157,7 +5157,7 @@ function renderStages(){
     ${seasonSwitcher()}
   </div><div class="dv"></div>
   <button class="btn bo fw mb10" id="btn-open-cal" style="border-color:var(--yellow);color:var(--yellow);justify-content:space-between;padding:14px 16px"><span>📅 Calendário</span><span>›</span></button>
-  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button><button class="btn bo fw mb10" id="btn-import-cal">📥 Importar calendário</button>`:""}
+  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button><button class="btn bo fw mb10" id="btn-import-cal">📥 Criar Etapas em Lote</button>`:""}
   ${seasonView.length===0?'<div class="empty">Nenhuma etapa cadastrada em '+ACTIVE_SEASON+'.</div>':''}
   ${seasonView.map(s=>{
     const ins  = s.inscriptions||[];
@@ -8173,7 +8173,7 @@ function parseCalendarImport(text, season, defTime){
 function openImportCalModal(){
   const el = document.getElementById("admin-modal"); if(!el) return;
   el.innerHTML = `<div class="ov" id="ic-ov"><div class="modal" style="max-height:90vh;overflow-y:auto;max-width:560px">
-    <div class="mtitle">📥 Importar calendário</div>
+    <div class="mtitle">📥 Criar Etapas em Lote</div>
     <div style="font-size:13.5px;color:var(--muted);line-height:1.45;margin-bottom:10px">Cole uma etapa por linha. Exemplo: <b style="color:#fff">12/01 NLH</b> · <b style="color:#fff">26/01 PKO 19:00</b> · <b style="color:#fff">18/12 Final</b>. Sem horário, vale 19:00. Estrutura (buy-in, rebuy, add-on) usa o padrão de cada formato.</div>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px">Temporada: <select id="ic-y" style="background:var(--bg);color:#fff;border:1px solid var(--border);border-radius:6px;padding:6px 10px"><option>${ACTIVE_SEASON}</option><option>${Number(ACTIVE_SEASON)+1}</option></select></div>
     <textarea id="ic-t" rows="9" placeholder="1  12/01  NLH&#10;2  26/01  PKO&#10;..." style="width:100%;background:var(--bg);color:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:monospace;font-size:14px"></textarea>
