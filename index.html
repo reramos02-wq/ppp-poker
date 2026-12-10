@@ -5285,7 +5285,7 @@ function buildStagesIcs(list){
       const nx = new Date(s.date+"T12:00:00"); nx.setDate(nx.getDate()+1);
       L.push("DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+nx.getFullYear()+pad(nx.getMonth()+1)+pad(nx.getDate()));
     }
-    L.push("SUMMARY:"+icsEsc("♠ PPP Poker · "+s.name+(s.isFinal?" 🏆":"")));
+    L.push("SUMMARY:"+icsEsc("♠ PPP · "+s.name+(s.isFinal?" 🏆":"")+" · "+(s.type==="knockout"?"PKO":"NLH")));
     const loc=[s.location,s.address].filter(Boolean).join(" - "); if(loc) L.push("LOCATION:"+icsEsc(loc));
     L.push("DESCRIPTION:"+icsEsc(typeLbl(s.type)+(s.isFinal?" · Mesa Final":"")));
     L.push("END:VEVENT");

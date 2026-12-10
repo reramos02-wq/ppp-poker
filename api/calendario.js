@@ -1,6 +1,7 @@
 // Feed de calendário (assinatura .ics) das etapas do PPP Poker.
 // Lê só a coleção pública `publicCalendar` (nome, tipo, local, data e horário) — nada de jogadores ou financeiro.
 const PROJECT = 'pppoker-c5f0d';
+const TYPE_SHORT = { knockout: 'PKO', nlholdem: 'NLH' };
 const TYPE = { knockout: 'Progressive Knockout (PKO)', nlholdem: "NL Hold'em" };
 
 const esc = t => String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -25,7 +26,7 @@ function buildIcs(events, now) {
       const nx = new Date(e.date + 'T12:00:00Z'); nx.setUTCDate(nx.getUTCDate() + 1);
       L.push('DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + nx.getUTCFullYear() + pad(nx.getUTCMonth() + 1) + pad(nx.getUTCDate()));
     }
-    L.push('SUMMARY:' + esc('♠ PPP Poker · ' + (e.name || 'Etapa') + (e.isFinal ? ' 🏆' : '')));
+    L.push('SUMMARY:' + esc('♠ PPP · ' + (e.name || 'Etapa') + (e.isFinal ? ' 🏆' : '') + (TYPE_SHORT[e.type] ? ' · ' + TYPE_SHORT[e.type] : '')));
     if (e.location) L.push('LOCATION:' + esc(e.location));
     L.push('DESCRIPTION:' + esc((TYPE[e.type] || '') + (e.isFinal ? ' · Mesa Final' : '')));
     L.push('END:VEVENT');
