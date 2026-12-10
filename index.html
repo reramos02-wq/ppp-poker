@@ -2540,7 +2540,7 @@ async function v2Rollback(log){
 // ── V2 CAMADA (fim) ──
 
 async function save(){
-  try { await commitDB(); return true; }
+  try { await commitDB(); syncPublicCalendar(false); return true; }
   catch(e){
     console.error("Save error:", e.code, e.message);
     showToast("Erro ao salvar: "+e.message,"red");
@@ -5180,6 +5180,48 @@ function renderStages(){
   </div>`;
 }
 
+// ── CALENDÁRIO PÚBLICO (assinatura) ───────────────────────────────────────────
+// Só nome, tipo, local, data e horário das etapas vão para publicCalendar/{ano}; é o que o feed /calendario.ics lê (sem jogadores nem financeiro).
+const CAL_FEED_PATH = "/calendario.ics";
+function pubCalEvents(){
+  const by = {};
+  (DB.stages||[]).forEach(s=>{ if(!s||!s.date||!s.id) return; const y=String(s.season||DATA_SEASON);
+    (by[y]=by[y]||[]).push({id:s.id, name:s.name||"Etapa", date:s.date, time:s.time||"", type:s.type||"nlholdem", location:s.location||"", isFinal:!!s.isFinal}); });
+  Object.values(by).forEach(a=>a.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time)));
+  return by;
+}
+let _pubCalWarned = false;
+async function syncPublicCalendar(force){
+  if(!IS_ADMIN) return false;
+  const by = pubCalEvents(); let ok = true;
+  for(const y of Object.keys(by)){
+    const body = JSON.stringify(by[y]), key = "pubcal_"+y;
+    let last = null; try{ last = localStorage.getItem(key); }catch(_){}
+    if(!force && last===body) continue;
+    try{ await setDoc(doc(db,"publicCalendar",y), {events:by[y], updatedAt:serverTimestamp()}); try{ localStorage.setItem(key, body); }catch(_){} }
+    catch(e){ ok=false; console.warn("publicCalendar:", e.code||e.message); if(!_pubCalWarned){ _pubCalWarned=true; if(force) showToast("Não foi possível publicar o calendário (regra do Firebase pendente?)","#e74c3c"); } }
+  }
+  return ok;
+}
+function openCalSubscribeModal(){
+  const el = document.getElementById("admin-modal")||document.getElementById("result-modal"); if(!el) return;
+  const https = location.origin + CAL_FEED_PATH, webcal = https.replace(/^https?:/,"webcal:");
+  el.innerHTML = `<div class="ov" id="cs-ov"><div class="modal" style="max-width:460px">
+    <div class="mtitle">🔔 Assinar calendário</div>
+    <div style="font-size:13.5px;color:var(--muted);line-height:1.5;margin-bottom:14px">Ao assinar, as etapas aparecem no calendário do aparelho e <b style="color:#fff">se atualizam sozinhas</b> (novas etapas, mudança de data, horário ou local). O celular busca as mudanças a cada algumas horas.</div>
+    <a class="btn by fw" href="${webcal}" style="text-decoration:none;text-align:center;display:block;margin-bottom:10px">📱 Assinar no iPhone / Mac</a>
+    <button class="btn bo fw" id="cs-copy" style="margin-bottom:10px">📋 Copiar link (Google Agenda / Android)</button>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.5">Android: no <b>Google Agenda pelo computador</b>, abra “Outras agendas” → “Por URL” e cole o link. Depois ele aparece no celular.</div>
+    ${IS_ADMIN?`<button class="btn bo fw" id="cs-pub" style="margin-top:12px;font-size:13px">🔄 Publicar calendário agora (admin)</button>`:""}
+    <button class="btn bo fw" id="cs-close" style="margin-top:10px">Fechar</button>
+  </div></div>`;
+  const close=()=>{ el.innerHTML=""; };
+  el.querySelector("#cs-close").addEventListener("click", close);
+  el.querySelector("#cs-ov").addEventListener("click",e=>{ if(e.target.id==="cs-ov") close(); });
+  el.querySelector("#cs-copy").addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(https); showToast("Link copiado","#2ecc71"); }catch(_){ window.prompt("Copie o link:", https); } });
+  el.querySelector("#cs-pub")?.addEventListener("click", async ()=>{ const ok = await syncPublicCalendar(true); if(ok) showToast("Calendário publicado","#2ecc71"); });
+}
+
 // ── CALENDÁRIO DAS ETAPAS ─────────────────────────────────────────────────────
 function calStages(){ return DB.stages.filter(s=>s.date && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
 function renderStagesCalendar(){
@@ -5222,7 +5264,8 @@ function renderStagesCalendar(){
     <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span>♠ Etapa marcada</span><span>✅ Concluída</span><span>🏆 Final</span></div>
 </div><div class="cal-side">
     ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn">${s.status==="finished"?"✅ ":""}${s.name}${s.isFinal?" 🏆":""}</div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
-    <button class="btn by fw" id="btn-cal-export" style="margin-top:8px"${list.length?"":" disabled"}>📲 Adicionar ao calendário do aparelho (${list.length})</button>
+    <button class="btn by fw" id="btn-cal-sub" style="margin-top:8px">🔔 Assinar calendário (atualiza sozinho)</button>
+    <button class="btn bo fw" id="btn-cal-export" style="margin-top:8px"${list.length?"":" disabled"}>📲 Adicionar ao calendário do aparelho (${list.length})</button>
   </div></div></div>`;
 }
 function icsEsc(t){ return String(t==null?"":t).replace(/\\/g,"\\\\").replace(/;/g,"\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n"); }
@@ -8991,6 +9034,7 @@ function bindEvents(){
     CAL_MONTH=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); render();}));
   document.querySelectorAll("[data-cal-stage]").forEach(el=>el.addEventListener("click",()=>{STAGE_DETAIL=el.dataset.calStage;render();window.scrollTo(0,0);}));
   document.getElementById("btn-cal-export")?.addEventListener("click",exportStagesToCalendar);
+  document.getElementById("btn-cal-sub")?.addEventListener("click",openCalSubscribeModal);
   document.querySelectorAll("[data-back-stages]").forEach(el=>{
     el.addEventListener("click",()=>{STAGE_DETAIL=null;render();window.scrollTo(0,0);});
   });

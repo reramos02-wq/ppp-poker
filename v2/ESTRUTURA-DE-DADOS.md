@@ -106,3 +106,5 @@ claims/{uid} ───┘                              │                    (s
 3. O documento `seasons/2026` ainda tem a cópia antiga de jogadores/etapas (com e-mails).
 4. (resolvido) O aceite da política é gravado no cadastro do jogador **e** em `consents/` com horário do servidor.
 Detalhes e correções sugeridas: `v2/AUDITORIA-2026-10-27.md`.
+
+| `publicCalendar/{ano}` | `{events:[{id,name,date,time,type,location,isFinal}], updatedAt}` — cópia **pública** só com nome/tipo/local/data/horário das etapas, usada pelo feed `/calendario.ics` (assinatura de calendário). Leitura aberta; escrita só de admin (o app atualiza ao salvar). |
