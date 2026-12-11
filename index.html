@@ -5169,6 +5169,9 @@ function renderStages(){
         <div style="flex:1">
           <div class="sgn">${s.name}${s.isFinal?" 🏆":""}</div>
           <div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}<br/>${typeLbl(s.type)}${s.isFinal?" · Mesa Final":""}</div>
+          ${s.status==="upcoming"?(s.allowInscriptions!==false
+            ?'<div style="margin-top:6px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#5be38f;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.4);border-radius:20px;padding:3px 10px"><span style="width:7px;height:7px;border-radius:50%;background:#2ecc71"></span>Inscrições abertas</span></div>'
+            :'<div style="margin-top:6px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#e0867d;background:rgba(231,76,60,.10);border:1px solid rgba(231,76,60,.35);border-radius:20px;padding:3px 10px">🔒 Inscrições fechadas</span></div>'):""}
         </div>
         <div class="sgr">
           <span class="badge ${badgeCls}">${badgeLbl}</span>
