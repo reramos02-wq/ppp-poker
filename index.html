@@ -5244,12 +5244,13 @@ function renderStagesCalendar(){
   for(let i=0;i<off;i++) cells += "<div></div>";
   for(let d=1; d<=days; d++){
     const ss = byDay[d]||[]; const done = ss.length && ss.every(x=>x.status==="finished");
-    const fin = ss.some(x=>x.isFinal);
-    const bg = ss.length ? (done?"rgba(46,204,113,.14)":"rgba(245,168,0,.16)") : "transparent";
-    const bd = ss.length ? (done?"#2ecc71":"var(--yellow)") : (isCurM&&today.getDate()===d?"var(--muted)":"var(--border)");
+    const fin = ss.some(x=>x.isFinal), ko = !fin && ss.some(x=>x.type==="knockout");
+    const col = done?"#2ecc71":fin?"#f8b70b":ko?"#ff6b4a":"#4aa3ff", rgb = done?"46,204,113":fin?"248,183,11":ko?"255,107,74":"74,163,255";
+    const bg = ss.length ? `rgba(${rgb},.16)` : "transparent";
+    const bd = ss.length ? col : (isCurM&&today.getDate()===d?"var(--muted)":"var(--border)");
     cells += `<div class="cal-cell" ${ss.length?`data-cal-stage="${ss[0].id}"`:""} style="border:1px solid ${bd};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;${ss.length?"cursor:pointer":""}">
       <span style="font-size:15px;font-weight:700;color:${ss.length?"#fff":"var(--muted)"}">${d}</span>
-      ${ss.length?`<span style="font-size:12px;line-height:1">${done?"✅":fin?"🏆":"♠"}</span>`:""}</div>`;
+      ${ss.length?`<span style="font-size:13px;line-height:1;color:${col}">${done?"✅":fin?"🏆":ko?"🥊":"♠"}</span>`:""}</div>`;
   }
   const monthList = Object.keys(byDay).map(Number).sort((a,b)=>a-b).flatMap(d=>byDay[d]);
   return `<div class="sec">
@@ -5264,9 +5265,9 @@ function renderStagesCalendar(){
       <button class="btn bo" data-cal-nav="1" style="padding:8px 14px">›</button>
     </div>
     <div class="cal-grid">${cells}</div>
-    <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span>♠ Etapa marcada</span><span>✅ Concluída</span><span>🏆 Final</span></div>
+    <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span style="color:#4aa3ff">♠ NLH</span><span style="color:#ff6b4a">🥊 PKO</span><span style="color:#2ecc71">✅ Concluída</span><span style="color:#f8b70b">🏆 Final</span></div>
 </div><div class="cal-side">
-    ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn">${s.status==="finished"?"✅ ":""}${s.name}${s.isFinal?" 🏆":""}</div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
+    ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn">${s.status==="finished"?"✅ ":""}${s.name}${s.isFinal?" 🏆":""} <span style="font-size:13px;color:${s.type==="knockout"?"#ff6b4a":"#4aa3ff"}">${s.type==="knockout"?"🥊 PKO":"♠ NLH"}</span></div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
     <button class="btn by fw" id="btn-cal-sub" style="margin-top:8px">🔔 Assinar calendário (atualiza sozinho)</button>
     <button class="btn bo fw" id="btn-cal-export" style="margin-top:8px"${list.length?"":" disabled"}>📲 Adicionar ao calendário do aparelho (${list.length})</button>
   </div></div></div>`;
