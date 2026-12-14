@@ -4158,20 +4158,21 @@ function renderClockBanner(){
 // ranked: [{uid,total}] já em ordem do ranking geral; R: etapas regulares restantes. Máx. por etapa = 25 pts (1º).
 function ftChanceCalc(ranked, R, maxPer){
   maxPer = maxPer || 25;
-  const gain = R*maxPer, n = ranked.length;
+  const floor = getPts(10);            // quem joga e fica fora do top 9 ainda leva a pontuação de participação (2 pts)
+  const gain = R*maxPer, fl = R*floor, n = ranked.length;
   if(n<=9 || R<1) return null;
   const T9 = ranked[8].total, T10 = ranked[9].total;
   const posFor = pts => { if(getPts(10)>=pts) return 10; for(let pos=9; pos>=1; pos--){ if(getPts(pos)>=pts) return pos; } return 1; };   // pior colocação que ainda rende os pontos (10 = só participar)
   const inside = [], chasing = [];
   ranked.forEach((r,i)=>{
     if(i<9){
-      const canPass = ranked.filter(q=>q.uid!==r.uid && q.total+gain>=r.total).length;   // quem ainda pode igualar/ultrapassar
+      const canPass = ranked.filter(q=>q.uid!==r.uid && q.total+gain>=r.total+fl).length;   // quem ainda pode igualar/ultrapassar (ele, jogando, soma ao menos a participação)
       inside.push({uid:r.uid, rank:i+1, total:r.total, lead:r.total-T10, safe: canPass<9});
     } else {
       const M = r.total+gain;
       if(M<T9) return;                                   // sem chance matemática
-      const need = T9-r.total+1;                         // pontos para ficar acima do 9º atual
-      const tieOnly = need>gain;                         // só empatando com o 9º e vencendo o desempate
+      const need = T9+fl-r.total+1;                      // pontos para ficar acima do 9º, que ao jogar soma ao menos a participação
+      const tieOnly = need>gain;                         // só entra se o 9º não jogar/pontuar pouco (ou no desempate)
       const per = Math.ceil(Math.max(need,1)/R);
       chasing.push({uid:r.uid, rank:i+1, total:r.total, gap:T9-r.total, need:Math.min(need,gain), tieOnly, perStagePos: tieOnly?1:posFor(per), perStagePts: per});
     }
@@ -4207,7 +4208,7 @@ function openFTChanceModal(){
   const insideRows = d.inside.map(x=>row(`${x.rank}º ${nm(x.uid)}`, x.safe?'<span style="color:#5be38f;font-weight:700">Garantido</span>':'<span style="color:var(--yellow);font-weight:700">Ameaçado</span>',
     `${x.total} pts · ${x.safe?"ninguém mais alcança":"+"+x.lead+" pts sobre o 10º"+(x.lead<=0?" (empatado)":"")}`)).join("");
   const chRows = d.chasing.map(x=>{
-    const what = x.tieOnly ? `Precisa vencer tudo e ganhar no desempate`
+    const what = x.tieOnly ? `Só entra se o 9º faltar ou pontuar menos que a participação (precisa vencer tudo)`
       : d.R===1 ? `Precisa de <b style="color:#fff">${x.need} pts</b> → ${x.perStagePos>9?"só participar":"terminar no <b style=\"color:#fff\">top "+x.perStagePos+"</b>"}`
       : `Precisa de <b style="color:#fff">${x.need} pts</b> nas ${d.R} etapas ${x.perStagePos>9?"":"(≈ top "+x.perStagePos+" em cada)"}`;
     return row(`${x.rank}º ${nm(x.uid)}`, `${x.total} pts`, what+` · ${x.gap} pts atrás do 9º`);
@@ -4217,7 +4218,7 @@ function openFTChanceModal(){
     <div style="font-size:13.5px;color:var(--muted);margin-bottom:12px;line-height:1.45">Mesa final = top 9 do ranking geral. O 9º colocado tem hoje <b style="color:#fff">${d.T9} pts</b>. Cada etapa vale até 25 pts (1º lugar).</div>
     <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:6px 0 2px">Hoje no top 9</div>${insideRows}
     <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:16px 0 2px">Ainda com chance (${d.chasing.length})</div>${chRows||'<div style="padding:10px 0;color:var(--muted);font-size:14px">Ninguém fora do top 9 alcança matematicamente.</div>'}
-    <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.45">Cálculo do mínimo ${st}, considerando que quem está no top 9 não pontua. Se os rivais também somarem, é preciso mais. Empates de pontos são decididos pelo critério de desempate do ranking.${d.out?` ${d.out} jogador${d.out!==1?"es":""} já sem chance matemática.`:""}</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.45">Cálculo do mínimo ${st}. Quem joga soma ao menos os pontos de participação (${getPts(10)} pts por etapa), inclusive o 9º colocado; “Garantido” vale para quem participa. Se os rivais pontuarem mais que isso, é preciso mais. Empates de pontos são decididos pelo critério de desempate do ranking.${d.out?` ${d.out} jogador${d.out!==1?"es":""} já sem chance matemática.`:""}</div>
     <button class="btn by fw" id="ftc-close" style="margin-top:14px">Fechar</button>
   </div></div>`;
   const close = ()=>{ wrap.innerHTML=""; };
