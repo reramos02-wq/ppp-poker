@@ -115,6 +115,7 @@ body{background:var(--bg-dark);color:var(--text);font-family:'Barlow',sans-serif
 .sgb{border-top:1px solid var(--border);padding:12px 13px;}
 .badge{font-family:'Barlow Condensed',sans-serif;font-size:10px;padding:3px 8px;font-weight:700;letter-spacing:1px;text-transform:uppercase;}
 .bdone{background:rgba(231,76,60,.1);color:var(--red);border:1px solid rgba(231,76,60,.25);}
+.bend{background:rgba(255,255,255,.06);color:#b4b4bf;border:1px solid rgba(255,255,255,.16);}
 .bnext{background:rgba(46,204,113,.1);color:var(--green);border:1px solid rgba(46,204,113,.25);}
 .bfuture{background:rgba(245,168,0,.1);color:var(--yellow);border:1px solid rgba(245,168,0,.25);}
 .bfin{background:rgba(52,152,219,.12);color:var(--blue);border:1px solid rgba(52,152,219,.25);}
@@ -130,6 +131,7 @@ body{background:var(--bg-dark);color:var(--text);font-family:'Barlow',sans-serif
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .pcrd{background:var(--surface);border:1px solid var(--border);border-radius:3px;padding:14px 12px;text-align:center;cursor:pointer;transition:border-color .15s;}
 .pcrd:active{border-color:var(--yellow);}
+.pcrd .av{margin-left:auto;margin-right:auto;}
 .pn{font-size:13px;font-weight:600;color:#fff;margin-top:8px;}
 .pk2{font-size:12px;color:var(--muted);margin-top:2px;}
 .psg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px;}
@@ -2107,6 +2109,7 @@ let TAB           = "home";
 let CLOCK_STAGE_ID = null; // stage id for the blind clock view
 let EXPANDED      = null;
 let STAGE_DETAIL  = null;
+let STAGES_PAST_OPEN = false; // Etapas: lista de encerradas aberta?
 let CAL_VIEW      = false;   // Etapas > Calendário
 let CAL_MONTH     = null;    // 'YYYY-MM' do mês exibido
 let MENU_OPEN     = false;
@@ -2623,6 +2626,25 @@ let CURRENT_USER_UID = null;
 let CURRENT_PLAYER = null; // matching DB.players entry
 let IS_ADMIN = false;
 
+// A11Y-START
+// Acessibilidade sem mudar o visual: liga <label> ao campo e marca títulos para leitores de tela.
+let A11Y_N = 0;
+function a11yFix(){
+  document.querySelectorAll("label:not([for])").forEach(l=>{
+    if(l.querySelector("input,select,textarea")) return;
+    const par = l.parentElement; if(!par) return;
+    const ctrl = [...par.querySelectorAll("input:not([type=hidden]),select,textarea")].find(c=>l.compareDocumentPosition(c)&4);
+    if(!ctrl) return;
+    if([...par.querySelectorAll("label")].some(o=>o!==l && (l.compareDocumentPosition(o)&4) && (o.compareDocumentPosition(ctrl)&4))) return;
+    if(!ctrl.id) ctrl.id = "a11y-f"+(++A11Y_N);
+    l.setAttribute("for", ctrl.id);
+  });
+  let first = true;
+  document.querySelectorAll(".st:not([role])").forEach(e=>{ e.setAttribute("role","heading"); e.setAttribute("aria-level", first?"1":"2"); first=false; });
+}
+(function(){ let q=false; const go=()=>{ if(q) return; q=true; requestAnimationFrame(()=>{ q=false; try{ a11yFix(); }catch(e){} }); };
+  new MutationObserver(go).observe(document.body,{childList:true,subtree:true}); go(); })();
+// A11Y-END
 function showToast(msg, color){
   var t=document.getElementById('ppp-toast');
   if(!t){ t=document.createElement('div'); t.id='ppp-toast';
@@ -4256,7 +4278,7 @@ function renderHomeDesktop(){
 
   // Helper for section header
   const secHdr = (icon, title, tab) =>
-    `<div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+    `<div role="heading" aria-level="2" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
       ${icon} ${title}<span data-goto="${tab}" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span>
     </div>`;
 
@@ -4340,7 +4362,7 @@ function renderHomeDesktop(){
     <div class="home-top">${heroCard}${geralTop.length?"<div>"+renderFTPrizeBanner()+renderFTChanceBanner()+"</div>":""}</div>
     <div class="home-grid" style="margin-bottom:16px">${colNL}${colKO}</div>
     <div class="home-grid">${colGeral}${colHOF}</div>
-    ${geralTop.length?renderStatsBanner():""}
+    ${geralTop.length?`<div style="padding:0 28px 24px">${renderStatsBanner()}</div>`:""}
   </div>`;
 }
 
@@ -4352,9 +4374,8 @@ function renderHome(){
   const nlTop = calcRank("nlholdem").slice(0,3);
   const koTop = calcRank("knockout").slice(0,3);
   return `<div style="">
-  <div class="hero">
-    ${logoSvg(70,"margin-bottom:10px")}
-    <div class="hpsub">Poker · Temporada ${ACTIVE_SEASON}</div>
+  <div class="hero" style="padding-top:16px">
+    <div class="hpsub" style="margin-bottom:14px">Poker · Temporada ${ACTIVE_SEASON}</div>
     <div class="hsts">
       <div class="hst" data-goto="players" style="cursor:pointer"><div class="hsv">${DB.players.length}</div><div class="hsl">Jogadores</div></div>
       <div class="hst" data-goto="stages" style="cursor:pointer"><div class="hsv">${done.length}</div><div class="hsl">Etapas</div></div>
@@ -4816,7 +4837,7 @@ function renderRanking(){
     <button class="tb${RANK_TAB==="nlholdem"?" on":""}" data-rtab="nlholdem">🃏 NL Hold'em</button>
     <button class="tb${RANK_TAB==="knockout"?" on":""}" data-rtab="knockout">🥊 PKO</button>
   </div>
-  <button id="btn-ft-prize" class="btn bo fw" style="margin-bottom:14px;border-color:#FFD700;color:#FFD700;font-size:13px">🏆 Premiação Final de Temporada</button>
+  <div style="margin-bottom:14px">${renderFTPrizeBanner()}</div>
   ${list.length===0?'<div class="empty">Nenhum resultado registrado.</div>':''}
   ${list.length?rankPrizeBox(closed):""}
   ${isGeral&&list.length?`<div class="ft-legend"><span class="ft-dot"></span>Mesa final · top 9 do ranking geral</div>`:""}
@@ -5152,19 +5173,16 @@ function renderStages(){
   const upcoming = DB.stages.filter(s=>s.status==="upcoming").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const nextId = getNextStage()?.id || null;
   const seasonView = DB.stages.filter(s=>(s.season||DATA_SEASON)===ACTIVE_SEASON);
-  return `<div class="sec">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
-    <div><div class="st">Eta<span class="ac">pas</span></div><div class="ss">Calendário da temporada</div></div>
-    ${seasonSwitcher()}
-  </div><div class="dv"></div>
-  <button class="btn bo fw mb10" id="btn-open-cal" style="border-color:var(--yellow);color:var(--yellow);justify-content:space-between;padding:14px 16px"><span>📅 Calendário</span><span>›</span></button>
-  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button><button class="btn bo fw mb10" id="btn-import-cal">📥 Criar Etapas em Lote</button>`:""}
-  ${seasonView.length===0?'<div class="empty">Nenhuma etapa cadastrada em '+ACTIVE_SEASON+'.</div>':''}
-  ${seasonView.map(s=>{
+  const today = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const isPast = s=> s.status==="finished" || (s.status==="cancelled" && (s.date||"")<today);
+  const hasActive = seasonView.some(s=>!isPast(s));
+  const activeStages = hasActive ? seasonView.filter(s=>!isPast(s)) : [];
+  const pastStages = hasActive ? seasonView.filter(isPast) : seasonView;
+  const stageCard = s=>{
     const ins  = s.inscriptions||[];
     const isNext = s.id===nextId && s.status==="upcoming";
     const canc = s.status==="cancelled";
-    const badgeCls = canc?"bdone":s.isFinal?"bfin":s.status==="finished"?"bdone":isNext?"bnext":"bfuture";
+    const badgeCls = canc?"bdone":s.isFinal?"bfin":s.status==="finished"?"bend":isNext?"bnext":"bfuture";
     const badgeLbl = canc?"Cancelada":s.isFinal?"🏆 Final":s.status==="finished"?"Encerrada":isNext?"Próxima":"Futura";
     return `<div class="sgc" data-detail="${s.id}" style="cursor:pointer">
       <div class="sgh" style="pointer-events:none">
@@ -5181,7 +5199,18 @@ function renderStages(){
         </div>
       </div>
     </div>`;
-  }).join("")}
+  };
+  return `<div class="sec">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+    <div><div class="st">Eta<span class="ac">pas</span></div><div class="ss">Calendário da temporada</div></div>
+    ${seasonSwitcher()}
+  </div><div class="dv"></div>
+  <button class="btn bo fw mb10" id="btn-open-cal" style="border-color:var(--yellow);color:var(--yellow);justify-content:space-between;padding:14px 16px"><span>📅 Calendário</span><span>›</span></button>
+  ${IS_ADMIN?`<button class="btn by fw mb10" id="btn-new-stage-list">＋ Nova Etapa</button><button class="btn bo fw mb10" id="btn-import-cal">📥 Criar Etapas em Lote</button>`:""}
+  ${seasonView.length===0?'<div class="empty">Nenhuma etapa cadastrada em '+ACTIVE_SEASON+'.</div>':''}
+  ${activeStages.map(stageCard).join("")}
+  ${pastStages.length&&activeStages.length?`<button class="btn bo fw mb10" id="btn-past-stages" aria-expanded="${STAGES_PAST_OPEN}" style="justify-content:space-between;padding:12px 16px;margin-top:4px"><span>Etapas encerradas (${pastStages.length})</span><span>${STAGES_PAST_OPEN?"▴":"▾"}</span></button>`:""}
+  ${STAGES_PAST_OPEN||!activeStages.length?pastStages.map(stageCard).join(""):""}
   </div>`;
 }
 
@@ -9328,6 +9357,7 @@ function bindEvents(){
   document.querySelectorAll("[data-detail]").forEach(el=>{
     el.addEventListener("click",()=>{STAGE_DETAIL=el.dataset.detail;render();window.scrollTo(0,0);});
   });
+  document.getElementById("btn-past-stages")?.addEventListener("click",()=>{STAGES_PAST_OPEN=!STAGES_PAST_OPEN;render();});
   document.getElementById("btn-open-cal")?.addEventListener("click",()=>{CAL_VIEW=true;CAL_MONTH=null;render();window.scrollTo(0,0);});
   document.querySelectorAll("[data-cal-back]").forEach(el=>el.addEventListener("click",()=>{CAL_VIEW=false;render();window.scrollTo(0,0);}));
   document.querySelectorAll("[data-cal-nav]").forEach(el=>el.addEventListener("click",()=>{
