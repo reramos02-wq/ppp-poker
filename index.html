@@ -6034,7 +6034,6 @@ function renderAdmin(){
     <div><div class="st">Painel de <span class="ac">Admin</span></div><div class="ss">Ferramentas e configurações avançadas</div></div>
     <span class="atag">MASTER</span>
   </div><div class="dv"></div>
-  ${TOOLS_VIEW==="home"?backupBannerHtml():""}
   ${renderAdminTools()}
   </div>`;
 }
@@ -7969,97 +7968,35 @@ function renderAdminTools(){
 }
 
 function renderToolsHome(){
+  const tool = (id,ico,title,desc)=>`<div class="card" style="margin-bottom:10px;cursor:pointer" id="${id}">
+      <div style="display:flex;align-items:center;gap:12px"><div style="font-size:28px">${ico}</div>
+        <div><div style="font-weight:700;color:#fff;font-size:15px">${title}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${desc}</div></div>
+        <div style="margin-left:auto;color:var(--muted)">›</div></div></div>`;
+  const grp = (t,sub)=>`<div role="heading" aria-level="2" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin:18px 0 ${sub?2:10}px">${t}</div>${sub?`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">${sub}</div>`:""}`;
+  const b = backupInfo(), due = backupDue();
+  const bkChip = due ? `<span style="display:inline-block;font-size:11px;font-weight:700;color:#000;background:var(--yellow);border-radius:10px;padding:2px 8px;vertical-align:middle">${b.at?"Atrasado":"Sem backup"}</span>` : `<span style="display:inline-block;font-size:11px;font-weight:700;color:#5be38f;border:1px solid rgba(91,227,143,.5);border-radius:10px;padding:2px 8px;vertical-align:middle">Em dia</span>`;
+  const bkTxt = b.at ? `Último neste aparelho: ${b.at.toLocaleDateString("pt-BR")} (há ${b.days} dia${b.days!==1?"s":""}). Recomendado a cada ${BK_DAYS} dias.` : `Nenhum backup feito neste aparelho. Recomendado a cada ${BK_DAYS} dias.`;
   return `<div>
-    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:14px">Ferramentas de Manutenção</div>
+    ${grp("Dia a dia da temporada")}
+    ${tool("btn-tool-perf","📊","Performance das Etapas","Entradas, rebuys, add-ons e arrecadação por etapa — para avaliar se os valores cobrados estão bons")}
+    ${tool("btn-tool-rk-close","🏆","Encerramento dos Rankings","Encerrar Geral, NLH e PKO por temporada — grava os campeões no Hall of Fame e nas plaquetas")}
+    ${tool("btn-tool-fin-ranking","💰","Ranking Financeiro","Saldos de torneio, cash game e geral por jogador — uso exclusivo da diretoria")}
 
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-health">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">✅</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Saúde do sistema</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">O que precisa de atenção, admins e quem alterou cada etapa por último</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-diagnose">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">🔗</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Diagnóstico de Jogadores</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Ver vinculações, corrigir UIDs e editar nome/apelido de qualquer jogador</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-audit">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">🔬</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Auditoria Firestore</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Verificar duplicatas, UIDs fantasma e gerar relatório completo</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px">
+    ${grp("Manutenção e segurança")}
+    <div class="card" style="margin-bottom:10px${due?";border-left:3px solid var(--yellow)":""}">
       <div style="display:flex;align-items:center;gap:12px">
         <div style="font-size:28px">💾</div>
         <div style="flex:1">
-          <div style="font-weight:700;color:#fff;font-size:15px">Backup completo</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Jogadores, todas as temporadas, admins, vínculos e aceites num arquivo. ${(()=>{ const b=backupInfo(); return b.at?`Último neste aparelho: ${b.at.toLocaleDateString("pt-BR")} (há ${b.days} dia${b.days!==1?"s":""}).`:"Nenhum backup feito neste aparelho."; })()}</div>
+          <div style="font-weight:700;color:#fff;font-size:15px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px">Backup completo${bkChip}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Jogadores, todas as temporadas, admins, vínculos e aceites num arquivo. ${bkTxt}</div>
         </div>
         <button class="btn by sm" onclick="window.ppBackup()">⬇ Baixar</button>
       </div>
     </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-photos">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">🖼️</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Checagem de Fotos</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Testa todas as fotos (perfil e etapas) e compara com a execução anterior — use antes e depois de mudar as regras do Storage</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-perf">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">📊</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Performance das Etapas</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Entradas, rebuys, add-ons e arrecadação por etapa — para avaliar se os valores cobrados estão bons</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-rk-close">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">🏆</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Encerramento dos Rankings</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Encerrar Geral, NLH e PKO por temporada — grava os campeões no Hall of Fame e nas plaquetas</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:10px;cursor:pointer" id="btn-tool-fin-ranking">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:28px">💰</div>
-        <div>
-          <div style="font-weight:700;color:#fff;font-size:15px">Ranking Financeiro</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Saldos de torneio, cash game e geral por jogador — uso exclusivo da diretoria</div>
-        </div>
-        <div style="margin-left:auto;color:var(--muted)">›</div>
-      </div>
-    </div>
-
+    ${tool("btn-tool-health","✅","Saúde do sistema","O que precisa de atenção, admins e quem alterou cada etapa por último")}
+    ${tool("btn-tool-diagnose","🔗","Diagnóstico de Jogadores","Ver vinculações, corrigir UIDs e editar nome/apelido de qualquer jogador")}
+    ${tool("btn-tool-audit","🔬","Auditoria Firestore","Verificar duplicatas, UIDs fantasma e gerar relatório completo")}
+    ${tool("btn-tool-photos","🖼️","Checagem de Fotos","Testa todas as fotos (perfil e etapas) e compara com a execução anterior — use antes e depois de mudar as regras do Storage")}
 
     <div id="tools-log" style="background:#111;border:1px solid #333;padding:12px;border-radius:4px;font-size:12px;font-family:monospace;line-height:2;min-height:40px;margin-top:8px;display:none"></div>
   </div>`;
