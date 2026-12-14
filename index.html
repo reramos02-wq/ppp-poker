@@ -864,6 +864,8 @@ html:not(.pl) .sb-logo{padding:20px 18px 16px;gap:12px;}
 .ft-legend{display:flex;align-items:center;gap:8px;font-family:var(--f-d);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#FFD25E;margin:0 2px 8px;}
 .ft-dot{width:3px;height:14px;border-radius:2px;background:#FFD700;}
 @media (min-width:768px) and (max-width:1023px){html:not(.pl) .home-grid{grid-template-columns:1fr;}}
+html:not(.pl) .st.st-dup{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0!important;padding:0!important;}
+.atag{background:#c0392b;font-size:11px;}
 /* ── LEITURA: texto informativo >= 12px, rótulos em caixa-alta >= 11px ── */
 .rm,.rvl,.ft-prize-s,.stx-s,.ft-legend{font-size:12px;}
 .hsl,.hsb,.hpsub,.badge,.pill,.nl{font-size:11px;}
@@ -2649,6 +2651,9 @@ function a11yFix(){
     const t = (m.innerText||"").trim().split("\n")[0].slice(0,60);
     m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); if(t) m.setAttribute("aria-label",t);
     if(!m.contains(document.activeElement)){ const f = m.querySelector("input:not([type=hidden]),select,textarea,button"); if(f) try{ f.focus({preventScroll:true}); }catch(e){} } });
+  const tt = document.querySelector(".topbar .tb-title");
+  if(tt){ const norm = s=>(s||"").replace(/\s+/g," ").trim().toLowerCase();
+    document.querySelectorAll(".st").forEach(e=>e.classList.toggle("st-dup", norm(e.textContent)===norm(tt.textContent))); }
   let first = true;
   document.querySelectorAll(".st:not([role])").forEach(e=>{ e.setAttribute("role","heading"); e.setAttribute("aria-level", first?"1":"2"); first=false; });
 }
@@ -4413,7 +4418,7 @@ function renderHome(){
     ${renderRecapBanner()}
     ${next?`<div class="card cy mb10" style="cursor:pointer;border-left:4px solid ${isLive(next)?'var(--red)':'var(--yellow)'}" data-goto-expand="${next.id}">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-        <div style="font-size:10px;color:var(--yellow);text-transform:uppercase;letter-spacing:2px;font-family:'Barlow Condensed',sans-serif;font-weight:700">📅 Próxima Etapa</div>
+        <div style="font-size:11px;color:var(--yellow);text-transform:uppercase;letter-spacing:2px;font-family:'Barlow Condensed',sans-serif;font-weight:700">📅 Próxima Etapa</div>
         ${isLive(next)?'<span class="live-badge" style="font-size:9px;padding:2px 7px"><span class="live-dot" style="width:5px;height:5px"></span>LIVE</span>':""}
       </div>
       <div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:20px;color:#fff">${next.name}</div>
