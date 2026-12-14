@@ -7684,6 +7684,70 @@ function perfSegments(players){
   const hist = [0,0,0,0,0]; players.forEach(p=>{ hist[bucket(p.nlh.n+p.pko.n)]++; });
   return {seg, total:players.length, hist};
 }
+// Sugestões automáticas (regras fixas sobre os números da Performance). Não usa IA externa.
+function perfSuggest(rows, players){
+  const out = {nlh:[], pko:[], geral:[]}, LBL = {nlh:"NLH", pko:"PKO"}, T = {nlh:"nlholdem", pko:"knockout"};
+  const pc = v=>Math.round(v)+"%", brl = v=>"R$ "+Math.round(v).toLocaleString("pt-BR"), dec = v=>(Math.round(v*10)/10).toLocaleString("pt-BR");
+  const add = (k,lvl,title,text)=>out[k].push({lvl,title,text});
+  const G = {nlh:rows.filter(r=>r.type===T.nlh), pko:rows.filter(r=>r.type===T.pko)};
+  const S = {nlh:G.nlh.length?perfSummary(G.nlh):null, pko:G.pko.length?perfSummary(G.pko):null};
+  ["nlh","pko"].forEach(k=>{
+    const r = G[k], s = S[k], L = LBL[k]; if(!s) return;
+    if(r.length<3){ add(k,"info","Poucos dados",`Só ${r.length} etapa${r.length>1?"s":""} ${L} com lançamento financeiro. As sugestões ficam mais confiáveis a partir de 3 ou 4 etapas.`); return; }
+    // participação
+    if(r.length>=5){
+      const last = r.slice(-3), prev = r.slice(0,-3), m = a=>a.reduce((t,x)=>t+x.n,0)/a.length, lm = m(last), pm = m(prev), d = pm? (lm-pm)/pm : 0;
+      if(d<=-0.15) add(k,"warn","Participação em queda",`As últimas 3 etapas ${L} tiveram em média ${dec(lm)} jogadores, ${pc(-d*100)} abaixo das anteriores (${dec(pm)}). Vale reforçar a divulgação, conferir conflito de data e perguntar ao grupo o que mudou.`);
+      else if(d>=0.15) add(k,"ok","Participação em alta",`As últimas 3 etapas ${L} tiveram em média ${dec(lm)} jogadores, ${pc(d*100)} acima das anteriores (${dec(pm)}). Mantenha o que está funcionando (divulgação, dia e horário).`);
+    }
+    // etapas fracas
+    if(r.length>=4){ const low = r.filter(x=>x.n < s.avgN*0.75);
+      if(low.length) add(k,"tip","Etapas bem abaixo da média",`${low.length} etapa${low.length>1?"s":""} ${L} ficou${low.length>1?"ram":""} 25% ou mais abaixo da média de ${dec(s.avgN)} jogadores: ${low.slice(0,4).map(x=>x.name+" ("+x.n+")").join(", ")}${low.length>4?"…":""}. Cruze com o calendário (feriado, jogo, fim de mês) para achar um padrão e evitar essas datas.`); }
+    // add-on
+    if(r.some(x=>(Number(x.vals.addon)||0)>0)){
+      if(s.adPct<30) add(k,"warn","Add-on com pouca adesão",`Só ${pc(s.adPct)} dos jogadores compram add-on no ${L}. Pode indicar valor alto ou pouca divulgação na hora da pausa. Vale testar um valor menor ou mais fichas, e anunciar o add-on antes do intervalo.`);
+      else if(s.adPct>70) add(k,"tip","Add-on quase universal",`${pc(s.adPct)} dos jogadores compram add-on no ${L}: ele virou praticamente parte do buy-in. Dá para testar um pequeno aumento (ou mais fichas) e acompanhar se a adesão se mantém acima de uns 60%.`);
+      else add(k,"ok","Add-on equilibrado",`${pc(s.adPct)} dos jogadores compram add-on no ${L}, uma adesão saudável.`);
+    }
+    // rebuys
+    if(r.some(x=>(Number(x.vals.rs)||0)>0)){
+      if(s.rbPct<20) add(k,"tip","Poucos rebuys",`Só ${pc(s.rbPct)} dos jogadores fazem ao menos um rebuy no ${L}. Se a ideia é dar mais ação (e arrecadação), considere um período de rebuy maior ou valor menor. Se o objetivo é ritmo rápido, está ótimo.`);
+      else if(s.rbPct>60) add(k,"tip","Rebuy muito usado",`${pc(s.rbPct)} dos jogadores fazem rebuy no ${L} (média de ${dec((s.rs+s.rd)/Math.max(s.N,1))} por jogador). O ticket final fica alto e pode afastar iniciantes; avalie encurtar o período de rebuy ou limitar o rebuy duplo.`);
+      if(s.rs+s.rd>=6 && s.rs>0 && s.rd/s.rs<0.15) add(k,"tip","Rebuy duplo pouco usado",`Rebuy duplo representa só ${pc(s.rd/(s.rs+s.rd)*100)} dos rebuys no ${L}. Se não faz diferença no jogo, simplificar a regra pode reduzir dúvidas na mesa.`);
+    }
+    // receita
+    if(s.extraShare<25) add(k,"tip","Receita concentrada no buy-in",`No ${L}, só ${pc(s.extraShare)} da arrecadação vem de rebuy e add-on. Isso dá previsibilidade, mas o espaço de ganho extra é pequeno.`);
+    else if(s.extraShare>55) add(k,"tip","Receita depende de rebuy e add-on",`No ${L}, ${pc(s.extraShare)} da arrecadação vem de rebuy e add-on, então ela oscila com o fôlego da mesa. Se o buy-in estiver baixo, ajustá-lo traz mais previsibilidade.`);
+    // faixas de preço (só compara valores com 2+ etapas)
+    [["buyin","buy-in","n","participantes"],["addon","add-on","adPct","adesão ao add-on"],["rs","rebuy simples","rbPct","jogadores com rebuy"]].forEach(([key,nome,met,metNome])=>{
+      const t = perfTiers(r,key).filter(g=>g.sum.k>=2); if(t.length<2) return;
+      const lo = t[0], hi = t[t.length-1], val = g=> met==="n" ? g.sum.avgN : g.sum[met], a = val(lo), b = val(hi), d = a? (b-a)/a : 0;
+      const fm = v=> met==="n" ? dec(v) : pc(v), base = `${nome} de ${brl(lo.value)} (${lo.sum.k} etapas): ${fm(a)}; ${brl(hi.value)} (${hi.sum.k} etapas): ${fm(b)} de ${metNome}.`;
+      if(d<=-0.15) add(k,"warn",`Sensível ao valor do ${nome}`,`${base} O valor mais alto veio com ${pc(-d*100)} menos. Outros fatores também influenciam, mas é um sinal de que o preço pesa no ${L}.`);
+      else if(d>=-0.05) add(k,"ok",`Valor do ${nome} não afastou`,`${base} O valor mais alto não reduziu a adesão, então há espaço para manter o preço atual ou testar ajustes.`);
+    });
+  });
+  // comparativo entre formatos
+  if(S.nlh && S.pko && G.nlh.length>=3 && G.pko.length>=3){
+    const a = S.nlh.avgN, b = S.pko.avgN, d = a? (b-a)/a : 0;
+    if(d<=-0.2) add("pko","tip","PKO com menos jogadores que NLH",`O PKO tem em média ${dec(b)} jogadores contra ${dec(a)} no NLH (${pc(-d*100)} a menos). Vale divulgar o formato (bounty, mais ação) e convidar quem só joga NLH.`);
+    else if(d>=0.2) add("nlh","tip","NLH com menos jogadores que PKO",`O NLH tem em média ${dec(a)} jogadores contra ${dec(b)} no PKO (${pc(d*100)} a menos). Vale reforçar a divulgação do NLH e convidar quem só joga PKO.`);
+    const ta = S.nlh.avgTicket, tb = S.pko.avgTicket;
+    if(ta&&tb&&Math.abs(tb-ta)/Math.min(ta,tb)>=0.25) add("geral","info","Ticket médio diferente entre formatos",`Ticket médio de ${brl(ta)} no NLH e ${brl(tb)} no PKO. Confira se a diferença é intencional (estrutura, rebuys, add-on).`);
+  }
+  // jogadores
+  const sg = players && players.length>=8 ? perfSegments(players) : null;
+  if(sg){
+    const sh = x=> x/sg.total*100, nOnly = sg.seg.nlh.k, pOnly = sg.seg.pko.k;
+    if(sh(nOnly)>=40 && G.pko.length) add("pko","tip","Muitos jogadores só jogam NLH",`${nOnly} jogadores (${pc(sh(nOnly))}) só disputaram NLH. Convidar esse grupo para o PKO (aviso direto, "traga um amigo", uma primeira etapa PKO com condição especial) é o caminho mais curto para crescer o PKO.`);
+    if(sh(pOnly)>=40 && G.nlh.length) add("nlh","tip","Muitos jogadores só jogam PKO",`${pOnly} jogadores (${pc(sh(pOnly))}) só disputaram PKO. Convidar esse grupo para o NLH pode aumentar a participação nas etapas tradicionais.`);
+    if(sg.hist[0]>0 && sh(sg.hist[0])>=30) add("geral","tip","Muita gente joga só uma vez",`${sg.hist[0]} jogadores (${pc(sh(sg.hist[0]))}) disputaram apenas uma etapa. Uma mensagem de boas-vindas e um convite para a próxima etapa ajudam a transformar visitantes em recorrentes.`);
+    if(sg.seg.both.k && sh(sg.seg.both.k)>=50) add("geral","ok","Base fiel aos dois formatos",`${pc(sh(sg.seg.both.k))} dos jogadores disputam NLH e PKO, o que dá flexibilidade para trocar o calendário sem perder gente.`);
+  }
+  ["nlh","pko"].forEach(k=>{ if(S[k] && !out[k].some(x=>x.lvl==="warn"||x.lvl==="tip") && G[k].length>=3) add(k,"ok","Sem alertas",`Nenhum ponto de atenção nas regras para o ${LBL[k]}. Continue acompanhando a cada etapa.`); });
+  const ord = {warn:0,tip:1,ok:2,info:3}; Object.keys(out).forEach(k=>out[k].sort((a,b)=>ord[a.lvl]-ord[b.lvl]));
+  return out;
+}
 // PERF-END
 let PERF_YEAR = null, PERF_FMT = "all";
 const perfN = (v,d=1)=> Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -7817,6 +7881,9 @@ function renderToolsPerf(){
   if(S.trendN!=null) ins.push(`Participação nas últimas 5 etapas: <b>${perfN(S.last5N)}</b> jogadores, ${S.trendN>=0?"acima":"abaixo"} da média anterior (${perfN(S.trendBase)}) em <b>${perfN(Math.abs(S.trendN))}</b>.`);
   if(S.best) ins.push(`Maior arrecadação: <b>${esc(S.best.name)}</b> (${perfBRL(S.best.total)}, ${S.best.n} jogadores). Menor: <b>${esc(S.low.name)}</b> (${perfBRL(S.low.total)}, ${S.low.n}).`);
   if(gN&&gK){ const d = gK.s.avgN-gN.s.avgN; ins.push(`PKO tem ${d>=0?"mais":"menos"} participantes que NLH (${perfN(gK.s.avgN)} x ${perfN(gN.s.avgN)}) e ticket médio de ${perfBRL(gK.s.avgTicket)} contra ${perfBRL(gN.s.avgTicket)}.`); }
+  const SUG = perfSuggest(all, PL), SUGI = {warn:"⚠️",tip:"💡",ok:"✅",info:"ℹ️"}, SUGC = {warn:"#f8b70b",tip:"#4aa3ff",ok:"#5be38f",info:"var(--muted)"};
+  const sugGroup = (k,title,col)=> SUG[k].length ? `<div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:15px;letter-spacing:1px;color:${col};margin:12px 0 6px">${title}</div>`+SUG[k].map(x=>`<div style="display:flex;gap:10px;padding:9px 10px;margin-bottom:6px;background:var(--surface);border:1px solid var(--border);border-left:3px solid ${SUGC[x.lvl]};border-radius:8px"><div style="font-size:16px;line-height:1.3">${SUGI[x.lvl]}</div><div><div style="color:#fff;font-weight:700;font-size:13.5px">${esc(x.title)}</div><div style="font-size:13px;line-height:1.5;color:var(--text);margin-top:2px">${esc(x.text)}</div></div></div>`).join("") : "";
+  const sugHtml = (sugGroup("nlh","♠ NLH","#4aa3ff")+sugGroup("pko","🥊 PKO","#ff6b4a")+sugGroup("geral","Geral","var(--yellow)")) || `<div style="color:var(--muted);font-size:13px">Dados insuficientes para sugerir.</div>`;
   const insHtml = `<ul style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.55;color:var(--text)">${ins.map(t=>`<li>${t}</li>`).join("")}</ul>`;
   return `<div style="max-width:780px;margin:0 auto">${head}${kpis}
     ${sec("Leituras do período")}${box(insHtml)}
@@ -7831,6 +7898,7 @@ function renderToolsPerf(){
     ${sec("Adesão por faixa de preço","Como participação, rebuys e add-on variam conforme o valor cobrado.")}${box(tiers)}
     ${sec("Valores cobrados","Referência de preço de cada etapa, para relacionar com a adesão.")}${box(valTbl)}
     ${sec("Detalhe por etapa")}${box(detTbl)}
+    ${sec("Sugestões automáticas","Pontos de atenção e ideias de melhoria para cada formato, a partir das regras abaixo sobre os números desta temporada (todas as etapas, independente do filtro). São pontos de partida: o contexto do grupo vale mais que qualquer regra.")}${sugHtml}
   </div>`;
 }
 function renderAdminTools(){

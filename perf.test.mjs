@@ -4,7 +4,7 @@ const h = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const cut = (a, b) => h.slice(h.indexOf(a), h.indexOf(b));
 const src = [cut('// Número no formato brasileiro','// Default blind structure'), cut('// Add-on só entra em jogo','// ── LOGO (vetorial)'), cut('// PERF-START','// PERF-END')].join('\n');
 const ctx = { DB:{players:[]}, ACTIVE_SEASON:'2026', DATA_SEASON:'2026', console }; vm.createContext(ctx);
-vm.runInContext(src+';this.f={perfStageRow,perfRows,perfSummary,perfTiers,perfPlayers,perfSegments}', ctx);
+vm.runInContext(src+';this.f={perfStageRow,perfRows,perfSummary,perfTiers,perfPlayers,perfSegments,perfSuggest}', ctx);
 const mk = (id,date,type,n,recs,over={}) => ({id,name:'Etapa '+id,date,type,status:'finished',season:'2026',buyin:'R$ 100 (20k)',rebuy:'R$ 100 (20k) / R$ 180 (40k)',addon:'R$ 50 (20k)',inscriptions:Array.from({length:n},(_,i)=>'u'+i),buyinData:recs,...over});
 const a = mk('1','2026-01-13','nlholdem',10,[{uid:'u0',rs:2,rd:1,addon:true},{uid:'u1',rs:1},{uid:'u2',addon:true}]);
 const r = ctx.f.perfStageRow(a);
@@ -36,4 +36,28 @@ assert.equal(G.seg.both.k,2); assert.equal(G.seg.nlh.k,2); assert.equal(G.seg.pk
 assert.equal(G.seg.both.moreNlh,0); assert.equal(G.seg.both.morePko,2); assert.equal(G.seg.both.same,0);
 assert.equal(G.hist.reduce((a,b)=>a+b,0),4);
 assert.equal(ctx.f.perfSegments([]).total,0);
+// sugestões automáticas
+const mkN = (i,type,n,over={},recs=[]) => mk(String(100+i),'2026-06-'+String(1+i).padStart(2,'0'),type,n,recs.length?recs:[{uid:'u0'}],over);
+const nl = [20,20,20,20,20,10,10,10].map((n,i)=>mkN(i,'nlholdem',n));             // queda de participação
+const pk = [8,8,8,8,8,16,16,16].map((n,i)=>mkN(i+10,'knockout',n));               // alta
+const R1 = ctx.f.perfRows([...nl,...pk],'2026');
+const sg = ctx.f.perfSuggest(R1,[]);
+assert.ok(sg.nlh.some(x=>x.title==='Participação em queda'&&x.lvl==='warn'));
+assert.ok(sg.pko.some(x=>x.title==='Participação em alta'&&x.lvl==='ok'));
+assert.ok(sg.nlh.some(x=>x.title==='Add-on com pouca adesão'));                    // só u0 com add-on? (recs sem add-on => 0%)
+assert.ok(sg.nlh[0].lvl==='warn');                                               // alertas primeiro
+// poucos dados
+const few = ctx.f.perfSuggest(ctx.f.perfRows([nl[0],nl[1]],'2026'),[]); assert.equal(few.nlh.length,1); assert.equal(few.nlh[0].lvl,'info'); assert.equal(few.pko.length,0);
+// vazio não quebra
+const emp = ctx.f.perfSuggest([],[]); assert.equal(emp.nlh.length+emp.pko.length+emp.geral.length,0);
+// sensibilidade a preço: buy-in 100 com 20 jogadores, buy-in 200 com 10
+const pa = [0,1,2].map(i=>mkN(20+i,'nlholdem',20)), pb = [0,1,2].map(i=>mkN(30+i,'nlholdem',10,{buyin:'R$ 200 (20k)'}));
+const sp = ctx.f.perfSuggest(ctx.f.perfRows([...pa,...pb],'2026'),[]);
+assert.ok(sp.nlh.some(x=>x.title==='Sensível ao valor do buy-in'&&/menos/.test(x.text)));
+// jogadores: muitos só NLH => sugestão no PKO; muitas pessoas de 1 etapa => geral
+const mkP = (uid,nn,pp)=>({uid,nlh:{n:nn,spent:100*nn,rb:0,ad:0},pko:{n:pp,spent:100*pp,rb:0,ad:0}});
+const pls2 = [...Array.from({length:6},(_,i)=>mkP('a'+i,1,0)),mkP('b',3,2),mkP('c',2,2),mkP('d',1,1),mkP('e',4,4)];
+const sp2 = ctx.f.perfSuggest(ctx.f.perfRows([...pa,...pk],'2026'),pls2);
+assert.ok(sp2.pko.some(x=>x.title==='Muitos jogadores só jogam NLH')); assert.ok(sp2.geral.some(x=>x.title==='Muita gente joga só uma vez'));
+for(const g of Object.values(sp2)) for(const x of g){ assert.ok(x.title&&x.text&&!/NaN|undefined|Infinity/.test(x.text)); }
 console.log('perf ok');
