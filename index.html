@@ -7694,6 +7694,7 @@ function perfChart(o){
   const W=420, H=o.h||200, pl=40, pr=8, pt=12, pb=22, n=o.labels.length; if(!n) return "";
   const bars = o.series.filter(x=>x.type!=="line"), lines = o.series.filter(x=>x.type==="line");
   let max = 0;
+  const cid = (perfChart.n = (perfChart.n||0)+1);
   if(o.stacked) for(let i=0;i<n;i++) max = Math.max(max, bars.reduce((t,x)=>t+(x.values[i]||0),0));
   else bars.concat(lines).forEach(x=>x.values.forEach(v=>{ max=Math.max(max,v||0); }));
   if(o.avg!=null) max = Math.max(max,o.avg);
@@ -7714,9 +7715,24 @@ function perfChart(o){
   if(o.avg!=null) g += `<line x1="${pl}" x2="${W-pr}" y1="${Y(o.avg).toFixed(1)}" y2="${Y(o.avg).toFixed(1)}" stroke="#fff" stroke-width="1.4" stroke-dasharray="5 4" opacity=".8"/><text x="${W-pr}" y="${(Y(o.avg)-4).toFixed(1)}" text-anchor="end" font-size="11" font-weight="700" fill="#fff">média ${esc(fmt(o.avg))}</text>`;
   const every = n>24 ? 2 : 1;
   g += o.labels.map((l,i)=> i%every===0 ? `<text x="${X(i).toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="${n>16?9:11}" font-weight="${o.types?700:400}" fill="${o.types?PERF_TC[o.types[i]]:"#8e8e98"}">${esc(l)}</text>` : "").join("");
+  // áreas clicáveis por etapa + balões (aparecem ao passar o mouse ou tocar)
+  const full = o.fmtFull || fmt, slot = iw/n;
+  if(o.names){
+    for(let i=0;i<n;i++){
+      const lines = [o.names[i]];
+      o.series.forEach(x=>{ if(x.values[i]!=null) lines.push(x.name+": "+full(x.values[i])); });
+      if(o.stacked && bars.length>1) lines.push("Total: "+full(bars.reduce((t,x)=>t+(x.values[i]||0),0)));
+      const w = Math.min(W-pl-pr, Math.max(...lines.map(l=>l.length))*5.4+16), h = lines.length*13+8, bx = Math.max(pl, Math.min(X(i)-w/2, W-pr-w));
+      g += `<g class="pv" data-pv="${i}" style="display:none;pointer-events:none"><rect x="${bx.toFixed(1)}" y="${pt}" width="${w.toFixed(1)}" height="${h}" rx="6" fill="#0b0b0d" stroke="#f8b70b" stroke-width="1"/>`+
+        lines.map((l,li)=>`<text x="${(bx+8).toFixed(1)}" y="${pt+15+li*13}" font-size="10.5" font-weight="${li===0?700:400}" fill="${li===0?"#f8b70b":"#fff"}">${esc(l)}</text>`).join("")+`</g>`;
+    }
+    for(let i=0;i<n;i++) g += `<rect data-pi="${i}" x="${(pl+slot*i).toFixed(1)}" y="${pt}" width="${slot.toFixed(1)}" height="${ih}" fill="transparent" style="cursor:pointer"/>`;
+  }
+  // valor acima da barra quando há espaço
+  if(bars.length===1 && !o.stacked && slot>=26) bars[0].values.forEach((v,i)=>{ if(v) g += `<text x="${X(i).toFixed(1)}" y="${(Y(v)-3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#d8d8de" pointer-events="none">${esc(fmt(v))}</text>`; });
   const tlegend = o.types ? `<div style="display:flex;gap:14px;font-size:12px;margin-top:6px"><span style="color:${PERF_TC.nlholdem}">● ♠ NLH</span><span style="color:${PERF_TC.knockout}">● 🥊 PKO</span><span style="color:var(--muted)">(cor do número da etapa${o.byType&&bars.length===1?" e da barra":""})</span></div>` : "";
   const legend = o.series.length>1 ? `<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px">${o.series.map(x=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${x.color};margin-right:5px"></span>${esc(x.name)}</span>`).join("")}</div>` : "";
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(o.title||"gráfico")}">${g}</svg>${legend}${tlegend}`;
+  return `<svg class="perf-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(o.title||"gráfico")}">${g}</svg>${legend}${tlegend}${o.names?'<div style="font-size:11px;color:var(--muted);margin-top:4px">Toque ou passe o mouse sobre uma coluna para ver os números da etapa.</div>':""}`;
 }
 function renderToolsPerf(){
   const years = seasonList().filter(y=>DB.stages.some(x=>String(x.season||DATA_SEASON)===y));
@@ -7729,7 +7745,7 @@ function renderToolsPerf(){
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Comportamento de entradas, rebuys e add-ons nas etapas com lançamento financeiro. Exclusivo para admins.</div>
     <div class="tabs" style="margin-bottom:8px">${chips}</div><div class="tabs" style="margin-bottom:14px">${fchips}</div>`;
   if(!rows.length) return `<div>${head}<div class="empty">Nenhuma etapa com lançamento financeiro${PERF_FMT!=="all"?" neste formato":""} em ${PERF_YEAR}.</div></div>`;
-  const S = perfSummary(rows), lab = rows.map(r=>{ const m=/(\d+)/.exec(r.name); return m?m[1]:r.name; }), tp = rows.map(r=>r.type);
+  const S = perfSummary(rows), lab = rows.map(r=>{ const m=/(\d+)/.exec(r.name); return m?m[1]:r.name; }), tp = rows.map(r=>r.type), nms = rows.map(r=>r.name+" · "+(r.type==="knockout"?"PKO":"NLH")+(r.date?" · "+fmtD(r.date):""));
   const card = (v,l,sub,col)=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 10px;text-align:center"><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:26px;line-height:1.05;color:${col||"var(--yellow)"}">${v}</div><div style="font-size:11px;color:#d8d8de;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-top:4px">${l}</div>${sub?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${sub}</div>`:""}</div>`;
   const sec = (t,sub)=>`<div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--yellow);margin:20px 0 4px">${t}</div>${sub?`<div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.4">${sub}</div>`:""}`;
   const box = h=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 10px">${h}</div>`;
@@ -7738,18 +7754,18 @@ function renderToolsPerf(){
     ${card(perfN(S.avgN),"Participantes","média por etapa · máx "+(S.big?S.big.n:0))}
     ${card(perfBRL(S.avgTotal),"Arrecadação média","total "+perfBRL(S.T),"#5be38f")}
     ${card(perfBRL(S.avgTicket),"Ticket médio","gasto por jogador","#5be38f")}
-    ${card(perfN(S.rsPct,0)+"%","Rebuy simples",S.rs+" rebuys · "+perfN(S.rs/Math.max(S.N,1),2)+" por jogador","#19c3c7")}
-    ${card(perfN(S.rdPct,0)+"%","Rebuy duplo",S.rd+" rebuys · "+perfN(S.rd/Math.max(S.N,1),2)+" por jogador","#9b6bff")}
+    ${card(perfN(S.rs/Math.max(S.N,1),2),"Rebuy simples / jogador",S.rs+" rebuys no total · "+perfN(S.rsPct,0)+"% dos participantes","#19c3c7")}
+    ${card(perfN(S.rd/Math.max(S.N,1),2),"Rebuy duplo / jogador",S.rd+" rebuys no total · "+perfN(S.rdPct,0)+"% dos participantes","#9b6bff")}
     ${card(perfN(S.adPct,0)+"%","Adesão ao add-on",S.adP+" de "+S.N+" jogadores","#ff6b4a")}
     ${card(perfN(S.extraShare,0)+"%","Receita de rebuy+add-on","do total arrecadado","#ff6b4a")}
   </div>`;
-  const ch1 = perfChart({title:"Participantes por etapa", labels:lab, types:tp, byType:true, series:[{name:"Participantes",color:"#f8b70b",values:rows.map(r=>r.n)}], avg:S.avgN});
-  const ch2 = perfChart({title:"Arrecadação por etapa", labels:lab, types:tp, stacked:true, fmt:v=>v>=1000?perfN(v/1000,v%1000?1:0)+"k":perfN(v,0), avg:S.avgTotal,
+  const ch1 = perfChart({title:"Participantes por etapa", labels:lab, names:nms, types:tp, byType:true, series:[{name:"Participantes",color:"#f8b70b",values:rows.map(r=>r.n)}], avg:S.avgN});
+  const ch2 = perfChart({title:"Arrecadação por etapa", labels:lab, names:nms, types:tp, stacked:true, fmt:v=>v>=1000?perfN(v/1000,v%1000?1:0)+"k":perfN(v,0), avg:S.avgTotal,
     series:[{name:"Buy-ins",color:"#f8b70b",values:rows.map(r=>r.bTot)},{name:"Rebuys",color:"#9b6bff",values:rows.map(r=>r.rsT+r.rdT)},{name:"Add-ons",color:"#ff6b4a",values:rows.map(r=>r.adT)}]});
-  const ch3 = perfChart({title:"Rebuys sobre participantes", labels:lab, types:tp, fmt:v=>perfN(v,0)+"%", max:100,
-    series:[{name:"Rebuy simples",color:"#19c3c7",type:"line",values:rows.map(r=>r.rsPct)},{name:"Rebuy duplo",color:"#9b6bff",type:"line",values:rows.map(r=>r.rdPct)},{name:"Jogadores com algum rebuy",color:"#2ecc71",type:"line",values:rows.map(r=>r.rbPct)}]});
-  const ch4 = perfChart({title:"Adesão ao add-on", labels:lab, types:tp, byType:true, fmt:v=>perfN(v,0)+"%", avg:S.adPct, max:100, series:[{name:"% de jogadores com add-on",color:"#ff6b4a",values:rows.map(r=>r.adPct)}]});
-  const ch5 = perfChart({title:"Ticket médio por jogador", labels:lab, types:tp, byType:true, fmt:v=>"R$"+perfN(v,0), avg:S.avgTicket, series:[{name:"Ticket médio",color:"#2ecc71",values:rows.map(r=>r.ticket)}]});
+  const ch3 = perfChart({title:"Rebuys por jogador", labels:lab, names:nms, types:tp, fmt:v=>perfN(v,2), 
+    series:[{name:"Rebuy simples",color:"#19c3c7",type:"line",values:rows.map(r=>r.n?r.rs/r.n:0)},{name:"Rebuy duplo",color:"#9b6bff",type:"line",values:rows.map(r=>r.n?r.rd/r.n:0)},{name:"Total (simples + duplo)",color:"#2ecc71",type:"line",values:rows.map(r=>r.n?(r.rs+r.rd)/r.n:0)}]});
+  const ch4 = perfChart({title:"Adesão ao add-on", labels:lab, names:nms, types:tp, byType:true, fmt:v=>perfN(v,0)+"%", avg:S.adPct, max:100, series:[{name:"% de jogadores com add-on",color:"#ff6b4a",values:rows.map(r=>r.adPct)}]});
+  const ch5 = perfChart({title:"Ticket médio por jogador", labels:lab, names:nms, types:tp, byType:true, fmt:v=>"R$"+perfN(v,0), avg:S.avgTicket, series:[{name:"Ticket médio",color:"#2ecc71",values:rows.map(r=>r.ticket)}]});
   // composição da receita
   const comp = [["Buy-ins",S.bTot,"#f8b70b"],["Rebuy simples",S.rsT,"#19c3c7"],["Rebuy duplo",S.rdT,"#9b6bff"],["Add-ons",S.adT,"#ff6b4a"]];
   const compBar = `<div style="display:flex;height:22px;border-radius:11px;overflow:hidden;margin:6px 0 10px">${comp.map(([l,v,c])=>`<div style="width:${(v/Math.max(S.T,1)*100).toFixed(2)}%;background:${c}" title="${l}: ${perfBRL(v)}"></div>`).join("")}</div>
@@ -7759,7 +7775,7 @@ function renderToolsPerf(){
   const gN = grp("nlholdem"), gK = grp("knockout");
   const cmpRow = (l,f)=>`<tr><td style="padding:6px 4px;color:var(--muted)">${l}</td><td style="text-align:right;color:#fff">${gN?f(gN.s):"–"}</td><td style="text-align:right;color:#fff">${gK?f(gK.s):"–"}</td></tr>`;
   const cmp = (gN||gK) ? `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="font-size:12px;color:var(--muted)"><th style="text-align:left;padding:4px">&nbsp;</th><th style="text-align:right;color:#4aa3ff">♠ NLH</th><th style="text-align:right;color:#ff6b4a">🥊 PKO</th></tr>
-    ${cmpRow("Etapas",s=>s.k)}${cmpRow("Participantes (média)",s=>perfN(s.avgN))}${cmpRow("Arrecadação média",s=>perfBRL(s.avgTotal))}${cmpRow("Ticket médio",s=>perfBRL(s.avgTicket))}${cmpRow("Rebuy simples",s=>perfN(s.rsPct,0)+"%")}${cmpRow("Rebuy duplo",s=>perfN(s.rdPct,0)+"%")}${cmpRow("Adesão ao add-on",s=>perfN(s.adPct,0)+"%")}${cmpRow("Rebuy+add-on / receita",s=>perfN(s.extraShare,0)+"%")}</table>` : "";
+    ${cmpRow("Etapas",s=>s.k)}${cmpRow("Participantes (média)",s=>perfN(s.avgN))}${cmpRow("Arrecadação média",s=>perfBRL(s.avgTotal))}${cmpRow("Ticket médio",s=>perfBRL(s.avgTicket))}${cmpRow("Rebuy simples / jogador",s=>perfN(s.rsPct/100,2))}${cmpRow("Rebuy duplo / jogador",s=>perfN(s.rdPct/100,2))}${cmpRow("Adesão ao add-on",s=>perfN(s.adPct,0)+"%")}${cmpRow("Rebuy+add-on / receita",s=>perfN(s.extraShare,0)+"%")}</table>` : "";
   // perfil dos jogadores
   const PL = perfPlayers(DB.stages, PERF_YEAR), SG = perfSegments(PL), sgn = SG.seg, nm = uid => { const q=getP(uid)||{}; return q.nickname||q.name||"?"; };
   const pct = (a,b)=> b? perfN(a/b*100,0)+"%" : "–", avgf = (a,b)=> b? perfBRL(a/b) : "–";
@@ -7791,9 +7807,9 @@ function renderToolsPerf(){
     return `<tr style="border-top:1px solid var(--border)"><td style="padding:5px 4px;color:#fff">${esc(r.name)} <span style="font-size:11px;color:${r.type==="knockout"?"#ff6b4a":"#4aa3ff"}">${r.type==="knockout"?"PKO":"NLH"}</span>${r.status!=="finished"?' <span style="font-size:10px;color:var(--muted)">(em andamento)</span>':""}</td>${cell("buyin")}${cell("rs")}${cell("rd")}${cell("addon")}</tr>`; }).join("");
   const valTbl = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:330px"><tr style="font-size:11px;color:var(--muted)"><th style="text-align:left;padding:4px">Etapa</th><th style="text-align:right">Buy-in</th><th style="text-align:right">Rebuy S</th><th style="text-align:right">Rebuy D</th><th style="text-align:right">Add-on</th></tr>${valRows}</table></div><div style="font-size:11px;color:var(--muted);margin-top:6px">Valores em amarelo mudaram em relação à etapa anterior do mesmo formato.</div>`;
   // detalhe por etapa
-  const detRows = rows.map(r=>`<tr style="border-top:1px solid var(--border)"><td style="padding:5px 4px;color:#fff">${esc(r.name)}</td><td style="text-align:right">${r.n}</td><td style="text-align:right">${r.rs} <span style="color:var(--muted)">(${perfN(r.rsPct,0)}%)</span></td><td style="text-align:right">${r.rd} <span style="color:var(--muted)">(${perfN(r.rdPct,0)}%)</span></td><td style="text-align:right">${r.adP} <span style="color:var(--muted)">(${perfN(r.adPct,0)}%)</span></td><td style="text-align:right;color:#5be38f">${perfBRL(r.total)}</td></tr>`).join("");
+  const detRows = rows.map(r=>`<tr style="border-top:1px solid var(--border)"><td style="padding:5px 4px;color:#fff">${esc(r.name)}</td><td style="text-align:right">${r.n}</td><td style="text-align:right">${r.rs} <span style="color:var(--muted)">(${perfN(r.rs/Math.max(r.n,1),2)})</span></td><td style="text-align:right">${r.rd} <span style="color:var(--muted)">(${perfN(r.rd/Math.max(r.n,1),2)})</span></td><td style="text-align:right">${r.adP} <span style="color:var(--muted)">(${perfN(r.adPct,0)}%)</span></td><td style="text-align:right;color:#5be38f">${perfBRL(r.total)}</td></tr>`).join("");
   const detTbl = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:420px;color:var(--text)"><tr style="font-size:11px;color:var(--muted)"><th style="text-align:left;padding:4px">Etapa</th><th style="text-align:right">Part.</th><th style="text-align:right">Rebuy S</th><th style="text-align:right">Rebuy D</th><th style="text-align:right">Add-on</th><th style="text-align:right">Arrecadado</th></tr>${detRows}
-    <tr style="border-top:2px solid var(--border);font-weight:700;color:#fff"><td style="padding:6px 4px">Total / média</td><td style="text-align:right">${perfN(S.avgN)}</td><td style="text-align:right">${S.rs}</td><td style="text-align:right">${S.rd}</td><td style="text-align:right">${S.adP}</td><td style="text-align:right;color:#5be38f">${perfBRL(S.T)}</td></tr></table></div><div style="font-size:11px;color:var(--muted);margin-top:6px">Rebuys: percentual sobre os participantes (pode passar de 100% se houver mais de um por jogador). Add-on: % de jogadores que compraram.</div>`;
+    <tr style="border-top:2px solid var(--border);font-weight:700;color:#fff"><td style="padding:6px 4px">Total / média</td><td style="text-align:right">${perfN(S.avgN)}</td><td style="text-align:right">${S.rs}</td><td style="text-align:right">${S.rd}</td><td style="text-align:right">${S.adP}</td><td style="text-align:right;color:#5be38f">${perfBRL(S.T)}</td></tr></table></div><div style="font-size:11px;color:var(--muted);margin-top:6px">Rebuys: quantidade (e, entre parênteses, a média por jogador). Add-on: quantidade de jogadores que compraram (e o % sobre os participantes).</div>`;
   // leituras automáticas
   const ins = [];
   ins.push(`Em média, <b>${perfN(S.rbPct,0)}%</b> dos jogadores fazem pelo menos um rebuy e <b>${perfN(S.adPct,0)}%</b> compram add-on.`);
@@ -7807,7 +7823,7 @@ function renderToolsPerf(){
     ${sec("Participantes por etapa","Quantos jogadores se inscreveram em cada etapa.")}${box(ch1)}
     ${sec("Arrecadação por etapa","Quanto entrou em cada etapa, por origem. A linha tracejada é a média.")}${box(ch2)}
     ${sec("Composição da receita")}${box(compBar)}
-    ${sec("Rebuys sobre participantes","Quanto o pessoal recompra: simples, duplo e quem fez ao menos um.")}${box(ch3)}
+    ${sec("Rebuys por jogador","Média de rebuys por jogador em cada etapa (quantidade): simples, duplo e o total.")}${box(ch3)}
     ${sec("Adesão ao add-on","Percentual de jogadores que compraram o add-on em cada etapa.")}${box(ch4)}
     ${sec("Ticket médio por jogador","Arrecadação ÷ participantes.")}${box(ch5)}
     ${cmp?sec("Comparativo por formato")+box(cmp):""}
@@ -10559,6 +10575,14 @@ function bindEvents(){
   document.getElementById("btn-tool-fin-ranking")?.addEventListener("click",()=>{ TOOLS_VIEW="fin_ranking"; render(); });
   document.getElementById("btn-tool-rk-close")?.addEventListener("click",()=>{ TOOLS_VIEW="rk_close"; render(); });
   document.getElementById("btn-tool-perf")?.addEventListener("click",()=>{ TOOLS_VIEW="perf"; render(); window.scrollTo(0,0); });
+  document.querySelectorAll("svg.perf-svg").forEach(svg=>{
+    const show = i => { svg.querySelectorAll(".pv").forEach(g=>{ g.style.display = g.dataset.pv===String(i) ? "" : "none"; }); };
+    const hide = () => svg.querySelectorAll(".pv").forEach(g=>{ g.style.display="none"; });
+    svg.addEventListener("mouseover", e=>{ const t=e.target.closest&&e.target.closest("[data-pi]"); if(t && svg.dataset.pin==null) show(t.dataset.pi); });
+    svg.addEventListener("mouseleave", ()=>{ if(svg.dataset.pin==null) hide(); });
+    svg.addEventListener("click", e=>{ const t=e.target.closest&&e.target.closest("[data-pi]"); if(!t){ delete svg.dataset.pin; hide(); return; }
+      if(svg.dataset.pin===t.dataset.pi){ delete svg.dataset.pin; hide(); } else { svg.dataset.pin=t.dataset.pi; show(t.dataset.pi); } });
+  });
   document.getElementById("btn-perf-back")?.addEventListener("click",()=>{ TOOLS_VIEW="home"; render(); });
   document.querySelectorAll("[data-perf-year]").forEach(b=>b.addEventListener("click",()=>{ PERF_YEAR=b.dataset.perfYear; render(); }));
   document.querySelectorAll("[data-perf-fmt]").forEach(b=>b.addEventListener("click",()=>{ PERF_FMT=b.dataset.perfFmt; render(); }));
