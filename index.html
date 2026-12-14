@@ -7659,6 +7659,31 @@ function perfSummary(rows){
     extraShare: T? (sum(r=>r.rsT)+sum(r=>r.rdT)+sum(r=>r.adT))/T*100 : 0,
     best, low, big, trendN: prev.length&&last5.length ? mean(last5,r=>r.n)-mean(prev,r=>r.n) : null, trendBase: prev.length? mean(prev,r=>r.n):0, last5N: mean(last5,r=>r.n)};
 }
+// Comportamento por jogador: quem joga só um formato, quem joga os dois e onde gasta mais.
+function perfPlayers(stages, year){
+  const ids = new Set(perfRows(stages, year).map(r=>r.id)), m = {};
+  (stages||[]).filter(s=>ids.has(s.id)).forEach(s=>{
+    const vals = getBuyinValues(s), t = s.type==="knockout" ? "pko" : "nlh";
+    (s.inscriptions||[]).forEach(uid=>{
+      const rec = getBuyinRecord(s,uid), o = m[uid] || (m[uid] = {uid, nlh:{n:0,spent:0,rb:0,ad:0}, pko:{n:0,spent:0,rb:0,ad:0}}), x = o[t];
+      x.n++; x.spent += entradaJogador(vals,rec); x.rb += (Number(rec.rs)||0)+(Number(rec.rd)||0); x.ad += addonCount(rec)>0 ? 1 : 0;
+    });
+  });
+  return Object.values(m);
+}
+function perfSegments(players){
+  const mk = ()=>({k:0, stages:0, spent:0, nlhN:0, nlhSpent:0, pkoN:0, pkoSpent:0, nlhRb:0, pkoRb:0, nlhAd:0, pkoAd:0, morePko:0, moreNlh:0, same:0});
+  const seg = {nlh:mk(), pko:mk(), both:mk()};
+  players.forEach(p=>{
+    const kind = p.pko.n===0 ? "nlh" : p.nlh.n===0 ? "pko" : "both", g = seg[kind];
+    g.k++; g.stages += p.nlh.n+p.pko.n; g.spent += p.nlh.spent+p.pko.spent;
+    g.nlhN+=p.nlh.n; g.nlhSpent+=p.nlh.spent; g.pkoN+=p.pko.n; g.pkoSpent+=p.pko.spent; g.nlhRb+=p.nlh.rb; g.pkoRb+=p.pko.rb; g.nlhAd+=p.nlh.ad; g.pkoAd+=p.pko.ad;
+    if(kind==="both"){ const a=p.nlh.spent/p.nlh.n, b=p.pko.spent/p.pko.n; if(Math.abs(a-b)<0.005) g.same++; else if(b>a) g.morePko++; else g.moreNlh++; }
+  });
+  const bucket = n => n<=1?0 : n<=3?1 : n<=6?2 : n<=10?3 : 4;
+  const hist = [0,0,0,0,0]; players.forEach(p=>{ hist[bucket(p.nlh.n+p.pko.n)]++; });
+  return {seg, total:players.length, hist};
+}
 // PERF-END
 let PERF_YEAR = null, PERF_FMT = "all";
 const perfN = (v,d=1)=> Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -7735,6 +7760,26 @@ function renderToolsPerf(){
   const cmpRow = (l,f)=>`<tr><td style="padding:6px 4px;color:var(--muted)">${l}</td><td style="text-align:right;color:#fff">${gN?f(gN.s):"–"}</td><td style="text-align:right;color:#fff">${gK?f(gK.s):"–"}</td></tr>`;
   const cmp = (gN||gK) ? `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="font-size:12px;color:var(--muted)"><th style="text-align:left;padding:4px">&nbsp;</th><th style="text-align:right;color:#4aa3ff">♠ NLH</th><th style="text-align:right;color:#ff6b4a">🥊 PKO</th></tr>
     ${cmpRow("Etapas",s=>s.k)}${cmpRow("Participantes (média)",s=>perfN(s.avgN))}${cmpRow("Arrecadação média",s=>perfBRL(s.avgTotal))}${cmpRow("Ticket médio",s=>perfBRL(s.avgTicket))}${cmpRow("Rebuy simples",s=>perfN(s.rsPct,0)+"%")}${cmpRow("Rebuy duplo",s=>perfN(s.rdPct,0)+"%")}${cmpRow("Adesão ao add-on",s=>perfN(s.adPct,0)+"%")}${cmpRow("Rebuy+add-on / receita",s=>perfN(s.extraShare,0)+"%")}</table>` : "";
+  // perfil dos jogadores
+  const PL = perfPlayers(DB.stages, PERF_YEAR), SG = perfSegments(PL), sgn = SG.seg, nm = uid => { const q=getP(uid)||{}; return q.nickname||q.name||"?"; };
+  const pct = (a,b)=> b? perfN(a/b*100,0)+"%" : "–", avgf = (a,b)=> b? perfBRL(a/b) : "–";
+  const segCard = (l,col,g)=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 8px;text-align:center"><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:26px;color:${col}">${g.k}</div><div style="font-size:11px;color:#d8d8de;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-top:3px">${l}</div><div style="font-size:11px;color:var(--muted);margin-top:2px">${pct(g.k,SG.total)} dos jogadores</div></div>`;
+  const segRow = (l,f)=>`<tr style="border-top:1px solid var(--border)"><td style="padding:6px 4px;color:var(--muted)">${l}</td><td style="text-align:right;color:#fff">${f(sgn.nlh)}</td><td style="text-align:right;color:#fff">${f(sgn.pko)}</td><td style="text-align:right;color:#fff">${f(sgn.both)}</td></tr>`;
+  const segTbl = `<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="font-size:11px"><th style="text-align:left;padding:4px">&nbsp;</th><th style="text-align:right;color:#4aa3ff">Só NLH</th><th style="text-align:right;color:#ff6b4a">Só PKO</th><th style="text-align:right;color:#f8b70b">Jogam os 2</th></tr>
+    ${segRow("Jogadores",g=>g.k)}${segRow("Etapas por jogador",g=>g.k?perfN(g.stages/g.k):"–")}${segRow("Gasto por etapa",g=>avgf(g.spent,g.stages))}${segRow("Gasto total por jogador",g=>avgf(g.spent,g.k))}${segRow("Rebuys por etapa",g=>g.stages?perfN((g.nlhRb+g.pkoRb)/g.stages,2):"–")}${segRow("Adesão ao add-on",g=>pct(g.nlhAd+g.pkoAd,g.stages))}${segRow("Parte da arrecadação",g=>pct(g.spent,sgn.nlh.spent+sgn.pko.spent+sgn.both.spent))}</table>`;
+  const B = sgn.both;
+  const bothBox = B.k ? `<div style="font-size:13.5px;line-height:1.55;color:var(--text)">Entre os <b>${B.k}</b> jogadores que jogam os dois formatos, o gasto médio por etapa é <b style="color:#4aa3ff">${avgf(B.nlhSpent,B.nlhN)} no NLH</b> e <b style="color:#ff6b4a">${avgf(B.pkoSpent,B.pkoN)} no PKO</b>.
+    Individualmente, <b>${B.morePko}</b> gastam mais no PKO, <b>${B.moreNlh}</b> gastam mais no NLH${B.same?" e "+B.same+" gastam igual":""}.
+    Rebuys por etapa: ${B.nlhN?perfN(B.nlhRb/B.nlhN,2):"–"} no NLH e ${B.pkoN?perfN(B.pkoRb/B.pkoN,2):"–"} no PKO; adesão ao add-on: ${pct(B.nlhAd,B.nlhN)} no NLH e ${pct(B.pkoAd,B.pkoN)} no PKO.</div>` : `<div style="color:var(--muted);font-size:13px">Nenhum jogador participou dos dois formatos ainda.</div>`;
+  const topBoth = PL.filter(q=>q.nlh.n>0&&q.pko.n>0).sort((a,b)=>(b.nlh.n+b.pko.n)-(a.nlh.n+a.pko.n)||(b.nlh.spent+b.pko.spent)-(a.nlh.spent+a.pko.spent)).slice(0,8);
+  const bothList = topBoth.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:360px;color:var(--text);margin-top:8px"><tr style="font-size:11px;color:var(--muted)"><th style="text-align:left;padding:4px">Jogador</th><th style="text-align:right">Etapas</th><th style="text-align:right;color:#4aa3ff">NLH / etapa</th><th style="text-align:right;color:#ff6b4a">PKO / etapa</th></tr>`+
+    topBoth.map(q=>`<tr style="border-top:1px solid var(--border)"><td style="padding:5px 4px;color:#fff">${esc(nm(q.uid))}</td><td style="text-align:right">${q.nlh.n} <span style="color:#4aa3ff">♠</span> · ${q.pko.n} <span style="color:#ff6b4a">🥊</span></td><td style="text-align:right">${perfBRL(q.nlh.spent/q.nlh.n)}</td><td style="text-align:right">${perfBRL(q.pko.spent/q.pko.n)}</td></tr>`).join("")+`</table></div><div style="font-size:11px;color:var(--muted);margin-top:6px">Os 8 jogadores com mais etapas entre os que jogam os dois formatos.</div>` : "";
+  const histChart = perfChart({title:"Etapas por jogador", labels:["1","2-3","4-6","7-10","11+"], fmt:v=>perfN(v,0), h:170, series:[{name:"Jogadores",color:"#f8b70b",values:SG.hist}]});
+  const playersSec = PL.length ? `${sec("Perfil dos jogadores","Quem joga só um formato, quem joga os dois e onde gasta mais (etapas com lançamento financeiro da temporada).")}
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px">${segCard("Só NLH","#4aa3ff",sgn.nlh)}${segCard("Só PKO","#ff6b4a",sgn.pko)}${segCard("Jogam os 2","#f8b70b",sgn.both)}</div>
+    ${box(segTbl)}
+    ${sec("Quem joga os dois formatos")}${box(bothBox+bothList)}
+    ${sec("Frequência","Quantas etapas cada jogador disputou — mostra quantos são recorrentes e quantos aparecem de vez em quando.")}${box(histChart)}` : "";
   // faixas de preço
   const tierTbl = (key,label)=>{ const t = perfTiers(all, key); if(t.length<2) return `<div style="font-size:12.5px;color:var(--muted)">${label}: só um valor praticado${t.length?" ("+perfBRL(t[0].value)+")":""} — a comparação aparece quando houver pelo menos dois valores.</div>`;
     return `<div style="font-weight:700;color:#fff;font-size:13px;margin:4px 0 4px">${label}</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:380px;color:var(--text)"><tr style="font-size:11px;color:var(--muted)"><th style="text-align:left;padding:4px">Valor</th><th style="text-align:right">Etapas</th><th style="text-align:right">Part. (média)</th><th style="text-align:right">Com rebuy</th><th style="text-align:right">Add-on</th><th style="text-align:right">Arrecad. média</th></tr>`+
@@ -7766,6 +7811,7 @@ function renderToolsPerf(){
     ${sec("Adesão ao add-on","Percentual de jogadores que compraram o add-on em cada etapa.")}${box(ch4)}
     ${sec("Ticket médio por jogador","Arrecadação ÷ participantes.")}${box(ch5)}
     ${cmp?sec("Comparativo por formato")+box(cmp):""}
+    ${playersSec}
     ${sec("Adesão por faixa de preço","Como participação, rebuys e add-on variam conforme o valor cobrado.")}${box(tiers)}
     ${sec("Valores cobrados","Referência de preço de cada etapa, para relacionar com a adesão.")}${box(valTbl)}
     ${sec("Detalhe por etapa")}${box(detTbl)}
