@@ -864,6 +864,9 @@ html:not(.pl) .sb-logo{padding:20px 18px 16px;gap:12px;}
 .ft-legend{display:flex;align-items:center;gap:8px;font-family:var(--f-d);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#FFD25E;margin:0 2px 8px;}
 .ft-dot{width:3px;height:14px;border-radius:2px;background:#FFD700;}
 @media (min-width:768px) and (max-width:1023px){html:not(.pl) .home-grid{grid-template-columns:1fr;}}
+/* ── LEITURA: texto informativo >= 12px, rótulos em caixa-alta >= 11px ── */
+.rm,.rvl,.ft-prize-s,.stx-s,.ft-legend{font-size:12px;}
+.hsl,.hsb,.hpsub,.badge,.pill,.nl{font-size:11px;}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
     
@@ -2639,15 +2642,38 @@ function a11yFix(){
     if(!ctrl.id) ctrl.id = "a11y-f"+(++A11Y_N);
     l.setAttribute("for", ctrl.id);
   });
+  document.querySelectorAll("[data-goto],[data-detail],[data-profile],[data-goto-expand],[data-more-tab]").forEach(e=>{
+    if(e.matches("button,a,input,select,textarea,[role],[tabindex]")) return;
+    e.setAttribute("role","button"); e.setAttribute("tabindex","0"); });
+  document.querySelectorAll(".ov > .modal:not([role]), .ov-center > .modal:not([role])").forEach(m=>{
+    const t = (m.innerText||"").trim().split("\n")[0].slice(0,60);
+    m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); if(t) m.setAttribute("aria-label",t);
+    if(!m.contains(document.activeElement)){ const f = m.querySelector("input:not([type=hidden]),select,textarea,button"); if(f) try{ f.focus({preventScroll:true}); }catch(e){} } });
   let first = true;
   document.querySelectorAll(".st:not([role])").forEach(e=>{ e.setAttribute("role","heading"); e.setAttribute("aria-level", first?"1":"2"); first=false; });
 }
+document.addEventListener("keydown", e=>{
+  const t = e.target;
+  if((e.key==="Enter"||e.key===" ") && t && t.getAttribute && t.getAttribute("role")==="button" && !t.matches("button,a,input,select,textarea")){ e.preventDefault(); t.click(); return; }
+  const ovs = [...document.querySelectorAll(".ov,#ask-modal")].filter(o=>o.offsetParent!==null||getComputedStyle(o).position==="fixed"), top = ovs[ovs.length-1];
+  if(!top){ if(e.key==="Escape" && navCloseTopOverlay()) e.preventDefault(); return; }
+  if(e.key==="Escape"){
+    if(!top.matches("#ask-modal") && navCloseTopOverlay()){ e.preventDefault(); return; }
+    const btn = top.querySelector("#ask-no,[data-close],[id$='-close'],[id$='-cancel'],[id*='cancel'],[id*='close']") || [...top.querySelectorAll("button")].find(b=>/^(cancelar|fechar|voltar|não|×|✕|x)\b/i.test((b.textContent||"").trim()));
+    e.preventDefault(); if(btn) btn.click(); else top.click(); return; }
+  if(e.key==="Tab"){
+    const f = [...top.querySelectorAll("button,input:not([type=hidden]),select,textarea,a[href],[tabindex='0']")].filter(x=>!x.disabled&&x.offsetParent!==null);
+    if(!f.length) return; const a=f[0], z=f[f.length-1];
+    if(!top.contains(document.activeElement)){ e.preventDefault(); a.focus(); }
+    else if(e.shiftKey && document.activeElement===a){ e.preventDefault(); z.focus(); }
+    else if(!e.shiftKey && document.activeElement===z){ e.preventDefault(); a.focus(); } }
+});
 (function(){ let q=false; const go=()=>{ if(q) return; q=true; requestAnimationFrame(()=>{ q=false; try{ a11yFix(); }catch(e){} }); };
   new MutationObserver(go).observe(document.body,{childList:true,subtree:true}); go(); })();
 // A11Y-END
 function showToast(msg, color){
   var t=document.getElementById('ppp-toast');
-  if(!t){ t=document.createElement('div'); t.id='ppp-toast';
+  if(!t){ t=document.createElement('div'); t.id='ppp-toast'; t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); t.setAttribute('aria-atomic','true');
     t.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9999;font-family:Barlow Condensed,sans-serif;font-weight:700;font-size:14px;letter-spacing:.5px;padding:10px 20px;border-radius:4px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:300px;text-align:center;';
     document.body.appendChild(t);
   }
@@ -4279,7 +4305,7 @@ function renderHomeDesktop(){
   // Helper for section header
   const secHdr = (icon, title, tab) =>
     `<div role="heading" aria-level="2" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-      ${icon} ${title}<span data-goto="${tab}" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span>
+      ${icon} ${title}<span data-goto="${tab}" style="font-size:11px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span>
     </div>`;
 
   const rrRow = (r,i,sub,type) =>
@@ -4401,7 +4427,7 @@ function renderHome(){
     </div>`:""}
     ${geralTop.length?`<div class="mb10">
       ${renderFTPrizeBanner()}${renderFTChanceBanner()}
-      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🏅 Líderes Ranking Geral<span data-goto="ranking" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🏅 Líderes Ranking Geral<span data-goto="ranking" style="font-size:11px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
       <div class="rl">${geralTop.map((r,i)=>`<div class="rr" data-profile="${r.p.uid}" style="cursor:pointer">
         <div class="rpos ${pcls(i)}">${i+1}</div>${AV(r.p.uid)}
         <div class="ri"><div class="rn">${r.p.nickname}${movementBadge(r.p.uid,"geral")}</div><div class="rm">${r.stages} etapa${r.stages!==1?"s":""}</div></div>
@@ -4409,7 +4435,7 @@ function renderHome(){
       </div>`).join("")}</div>
     </div>`:""}
     ${nlTop.length?`<div class="mb10">
-      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🃏 Líderes NL Hold'em<span data-goto="ranking" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🃏 Líderes NL Hold'em<span data-goto="ranking" style="font-size:11px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
       <div class="rl">${nlTop.map((r,i)=>`<div class="rr" data-profile="${r.p.uid}" style="cursor:pointer">
         <div class="rpos ${pcls(i)}">${i+1}</div>${AV(r.p.uid)}
         <div class="ri"><div class="rn">${r.p.nickname}${movementBadge(r.p.uid,"nlholdem")}</div></div>
@@ -4417,7 +4443,7 @@ function renderHome(){
       </div>`).join("")}</div>
     </div>`:""}
     ${koTop.length?`<div>
-      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🥊 Líderes PKO<span data-goto="ranking" style="font-size:10px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">🥊 Líderes PKO<span data-goto="ranking" style="font-size:11px;color:var(--yellow);cursor:pointer;letter-spacing:1px">Ver tudo →</span></div>
       <div class="rl">${koTop.map((r,i)=>`<div class="rr" data-profile="${r.p.uid}" style="cursor:pointer">
         <div class="rpos ${pcls(i)}">${i+1}</div>${AV(r.p.uid)}
         <div class="ri"><div class="rn">${r.p.nickname}${movementBadge(r.p.uid,"knockout")}</div><div class="rm">🥊 ${r.ko} KO</div></div>
@@ -4845,8 +4871,9 @@ function renderRanking(){
     <div class="rpos ${pcls(i)}">${i+1}</div>${AV(r.p.uid)}
     <div class="ri">
       <div class="rn">${r.p.nickname}${movementBadge(r.p.uid,RANK_TAB)}</div>
-      <div class="rm">${r.stages} etapa${r.stages!==1?"s":""}${isKO?` · 🥊 ${r.ko}`:""}${isGeral&&r.ko>0?` · 🥊 ${r.ko}`:""}${isGeral?` <span style="font-size:10px;color:var(--muted)">(🃏${r.nlPts} + 🥊${r.koPts})</span>`:""}</div>
-      ${i<RANK_PRIZE_PCT.length?`<div style="font-size:11px;color:var(--yellow);font-weight:700">Prêmio ${closed?"":"previsto "}${fmtBRL(rankPrizePot(ACTIVE_SEASON,RANK_TAB)*RANK_PRIZE_PCT[i]/100)}</div>`:""}
+      <div class="rm">${r.stages} etapa${r.stages!==1?"s":""}${(isKO||isGeral)&&r.ko>0?` · ${r.ko} KO`:""}</div>
+      ${isGeral?`<div class="rm">NLH ${r.nlPts} + PKO ${r.koPts}</div>`:""}
+      ${i<RANK_PRIZE_PCT.length?`<div style="font-size:12px;color:var(--yellow);font-weight:700">Prêmio ${closed?"":"previsto "}${fmtBRL(rankPrizePot(ACTIVE_SEASON,RANK_TAB)*RANK_PRIZE_PCT[i]/100)}</div>`:""}
     </div>
     <div class="rvw"><span class="rv">${r.total}</span><span class="rvl">pts</span></div>
   </div>`}).join("")}</div>
@@ -4862,11 +4889,11 @@ function rankPrizePot(y, tab){   // geral: Pote Ranking (todas as etapas) · nlh
 }
 function rankPrizeBox(closed){
   const pot = rankPrizePot(ACTIVE_SEASON, RANK_TAB), nome = RANK_TAB==="nlholdem"?"NL Hold'em":RANK_TAB==="knockout"?"PKO":"Ranking";
-  const rows = RANK_PRIZE_PCT.map((pc,i)=>`<div style="flex:1;min-width:58px;text-align:center;background:var(--bg-dark);border-radius:4px;padding:6px 4px"><div style="font-size:10px;color:var(--muted)">${i+1}º · ${pc}%</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:14px;color:var(--yellow)">${fmtBRL(pot*pc/100)}</div></div>`).join("");
+  const rows = RANK_PRIZE_PCT.map((pc,i)=>`<div style="flex:1;min-width:58px;text-align:center;background:var(--bg-dark);border-radius:4px;padding:6px 4px"><div style="font-size:11px;color:var(--muted)">${i+1}º · ${pc}%</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:14px;color:var(--yellow)">${fmtBRL(pot*pc/100)}</div></div>`).join("");
   return `<div class="card" style="margin-bottom:12px;border-left:3px solid var(--yellow)">
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px"><div style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:13px;letter-spacing:1.5px;color:var(--yellow);text-transform:uppercase">Premiação ${nome}</div><div style="font-size:12px;color:var(--muted)">Pote ${fmtBRL(pot)}</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">${rows}</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:8px">${closed?"Valores finais da temporada.":"Previsão pela posição atual. O pote cresce a cada etapa."}</div></div>`;
+    <div style="font-size:12px;color:var(--muted);margin-top:8px">${closed?"Valores finais da temporada.":"Previsão pela posição atual. O pote cresce a cada etapa."}</div></div>`;
 }
 // ── STAGES ────────────────────────────────────────────────────────────────────
 // ── CHECAGEM DE FOTOS (início) ── testa cada foto: carrega? lê logado (SDK)? aberta sem login (REST)? Guarda as 2 últimas execuções p/ comparar antes/depois
