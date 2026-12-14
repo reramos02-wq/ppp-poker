@@ -26,7 +26,8 @@ function buildIcs(events, now) {
       const nx = new Date(e.date + 'T12:00:00Z'); nx.setUTCDate(nx.getUTCDate() + 1);
       L.push('DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + nx.getUTCFullYear() + pad(nx.getUTCMonth() + 1) + pad(nx.getUTCDate()));
     }
-    L.push('SUMMARY:' + esc('♠ PPP · ' + (e.name || 'Etapa') + (e.isFinal ? ' 🏆' : '') + (TYPE_SHORT[e.type] ? ' · ' + TYPE_SHORT[e.type] : '')));
+    if (e.status === 'cancelled') L.push('STATUS:CANCELLED', 'SEQUENCE:1');
+    L.push('SUMMARY:' + esc((e.status === 'cancelled' ? 'CANCELADA · ' : '') + '♠ PPP · ' + (e.name || 'Etapa') + (e.isFinal ? ' 🏆' : '') + (TYPE_SHORT[e.type] ? ' · ' + TYPE_SHORT[e.type] : '')));
     if (e.location) L.push('LOCATION:' + esc(e.location));
     L.push('DESCRIPTION:' + esc((TYPE[e.type] || '') + (e.isFinal ? ' · Mesa Final' : '')));
     L.push('END:VEVENT');

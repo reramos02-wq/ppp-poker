@@ -8,4 +8,6 @@ assert(ics.includes('UID:a1@ppp-poker')); assert(ics.includes('DTSTART;TZID=Amer
 assert(ics.includes('LOCATION:Cristal\\, Casamia')); assert(ics.includes('DTSTART;VALUE=DATE:20271218') && ics.includes('DTEND;VALUE=DATE:20271219'));
 assert(!/jogador|buyin|pot/i.test(ics)); assert(ics.endsWith('END:VCALENDAR\r\n'));
 assert(ics.includes('SUMMARY:♠ PPP · Etapa 1 · NLH')); assert(ics.includes('SUMMARY:♠ PPP · Final Table 🏆 · PKO'));
+const ic2=buildIcs([{id:'c1',name:'Etapa 3',date:'2027-02-02',time:'19:00',type:'nlholdem',status:'cancelled'}],new Date());
+assert(ic2.includes('STATUS:CANCELLED')&&ic2.includes('SUMMARY:CANCELADA · '));
 console.log('calendario ok');

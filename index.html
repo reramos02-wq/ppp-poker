@@ -4181,7 +4181,7 @@ function ftChanceCalc(ranked, R, maxPer){
 }
 // FTCHANCE-END
 function ftChanceRemaining(){
-  return DB.stages.filter(s=>!s.isFinal && s.status!=="finished" && (s.season||DATA_SEASON)===ACTIVE_SEASON).length;
+  return DB.stages.filter(s=>!s.isFinal && s.status==="upcoming" && (s.season||DATA_SEASON)===ACTIVE_SEASON).length;
 }
 function ftChanceInfo(){
   if(!getNextFinal()) return null;
@@ -4189,7 +4189,7 @@ function ftChanceInfo(){
   if(R<1 || R>2) return null;
   return ftChanceCalc(calcRankGeral().map(r=>({uid:r.p.uid,total:r.total})), R);
 }
-function getNextFinal(){ return DB.stages.some(s=>s.isFinal && s.status!=="finished" && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
+function getNextFinal(){ return DB.stages.some(s=>s.isFinal && s.status==="upcoming" && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
 function renderFTChanceBanner(){
   const d = ftChanceInfo(); if(!d) return "";
   const sub = d.R===1 ? "Última etapa antes da final" : "Faltam "+d.R+" etapas antes da final";
@@ -5163,13 +5163,14 @@ function renderStages(){
   ${seasonView.map(s=>{
     const ins  = s.inscriptions||[];
     const isNext = s.id===nextId && s.status==="upcoming";
-    const badgeCls = s.isFinal?"bfin":s.status==="finished"?"bdone":isNext?"bnext":"bfuture";
-    const badgeLbl = s.isFinal?"🏆 Final":s.status==="finished"?"Encerrada":isNext?"Próxima":"Futura";
+    const canc = s.status==="cancelled";
+    const badgeCls = canc?"bdone":s.isFinal?"bfin":s.status==="finished"?"bdone":isNext?"bnext":"bfuture";
+    const badgeLbl = canc?"Cancelada":s.isFinal?"🏆 Final":s.status==="finished"?"Encerrada":isNext?"Próxima":"Futura";
     return `<div class="sgc" data-detail="${s.id}" style="cursor:pointer">
       <div class="sgh" style="pointer-events:none">
         <div style="flex:1">
-          <div class="sgn">${s.name}${s.isFinal?" 🏆":""}</div>
-          <div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}<br/>${typeLbl(s.type)}${s.isFinal?" · Mesa Final":""}</div>
+          <div class="sgn"${canc?' style="text-decoration:line-through;opacity:.6"':""}>${s.name}${s.isFinal?" 🏆":""}</div>
+          <div class="sgm"${canc?' style="opacity:.6"':""}>${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}<br/>${typeLbl(s.type)}${s.isFinal?" · Mesa Final":""}</div>
           ${s.status==="upcoming"?(s.allowInscriptions!==false
             ?'<div style="margin-top:6px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#5be38f;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.4);border-radius:20px;padding:3px 10px"><span style="width:7px;height:7px;border-radius:50%;background:#2ecc71"></span>Inscrições abertas</span></div>'
             :'<div style="margin-top:6px"><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#e0867d;background:rgba(231,76,60,.10);border:1px solid rgba(231,76,60,.35);border-radius:20px;padding:3px 10px">🔒 Inscrições fechadas</span></div>'):""}
@@ -5190,7 +5191,7 @@ const CAL_FEED_PATH = "/calendario.ics";
 function pubCalEvents(){
   const by = {};
   (DB.stages||[]).forEach(s=>{ if(!s||!s.date||!s.id) return; const y=String(s.season||DATA_SEASON);
-    (by[y]=by[y]||[]).push({id:s.id, name:s.name||"Etapa", date:s.date, time:s.time||"", type:s.type||"nlholdem", location:s.location||"", isFinal:!!s.isFinal}); });
+    (by[y]=by[y]||[]).push({id:s.id, name:s.name||"Etapa", date:s.date, time:s.time||"", type:s.type||"nlholdem", location:s.location||"", isFinal:!!s.isFinal, status:s.status==="cancelled"?"cancelled":""}); });
   Object.values(by).forEach(a=>a.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time)));
   return by;
 }
@@ -5227,11 +5228,11 @@ function openCalSubscribeModal(){
 }
 
 // ── CALENDÁRIO DAS ETAPAS ─────────────────────────────────────────────────────
-function calStages(){ return DB.stages.filter(s=>s.date && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
+function calStages(){ return DB.stages.filter(s=>s.date && s.status!=="cancelled" && (s.season||DATA_SEASON)===ACTIVE_SEASON); }
 function renderStagesCalendar(){
-  const list = calStages();
+  const list = DB.stages.filter(s=>s.date && (s.season||DATA_SEASON)===ACTIVE_SEASON);
   if(!CAL_MONTH || !/^\d{4}-\d{2}$/.test(CAL_MONTH)){
-    const nx = list.filter(s=>s.status!=="finished").map(s=>s.date).sort()[0] || (list.map(s=>s.date).sort().pop());
+    const nx = list.filter(s=>s.status==="upcoming").map(s=>s.date).sort()[0] || (list.map(s=>s.date).sort().pop());
     const nowM = new Date().toISOString().slice(0,7);
     CAL_MONTH = (nx||"").slice(0,7) || (nowM.slice(0,4)===ACTIVE_SEASON ? nowM : ACTIVE_SEASON+"-01");
   }
@@ -5244,14 +5245,14 @@ function renderStagesCalendar(){
   let cells = ["D","S","T","Q","Q","S","S"].map(d=>`<div style="text-align:center;font-size:11px;color:var(--muted);font-weight:700;padding:4px 0">${d}</div>`).join("");
   for(let i=0;i<off;i++) cells += "<div></div>";
   for(let d=1; d<=days; d++){
-    const ss = byDay[d]||[]; const done = ss.length && ss.every(x=>x.status==="finished");
+    const ss = byDay[d]||[]; const allCanc = ss.length && ss.every(x=>x.status==="cancelled"); const done = ss.length && !allCanc && ss.filter(x=>x.status!=="cancelled").every(x=>x.status==="finished");
     const fin = ss.some(x=>x.isFinal), ko = !fin && ss.some(x=>x.type==="knockout");
-    const col = done?"#2ecc71":fin?"#f8b70b":ko?"#ff6b4a":"#4aa3ff", rgb = done?"46,204,113":fin?"248,183,11":ko?"255,107,74":"74,163,255";
+    const col = allCanc?"#8e8e98":done?"#2ecc71":fin?"#f8b70b":ko?"#ff6b4a":"#4aa3ff", rgb = allCanc?"142,142,152":done?"46,204,113":fin?"248,183,11":ko?"255,107,74":"74,163,255";
     const bg = ss.length ? `rgba(${rgb},.16)` : "transparent";
     const bd = ss.length ? col : (isCurM&&today.getDate()===d?"var(--muted)":"var(--border)");
     cells += `<div class="cal-cell" ${ss.length?`data-cal-stage="${ss[0].id}"`:""} style="border:1px solid ${bd};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;${ss.length?"cursor:pointer":""}">
       <span style="font-size:15px;font-weight:700;color:${ss.length?"#fff":"var(--muted)"}">${d}</span>
-      ${ss.length?`<span style="font-size:13px;line-height:1;color:${col}">${done?"✅":fin?"🏆":ko?"🥊":"♠"}</span>`:""}</div>`;
+      ${ss.length?`<span style="font-size:13px;line-height:1;color:${col}">${allCanc?"✖":done?"✅":fin?"🏆":ko?"🥊":"♠"}</span>`:""}</div>`;
   }
   const monthList = Object.keys(byDay).map(Number).sort((a,b)=>a-b).flatMap(d=>byDay[d]);
   return `<div class="sec">
@@ -5266,9 +5267,9 @@ function renderStagesCalendar(){
       <button class="btn bo" data-cal-nav="1" style="padding:8px 14px">›</button>
     </div>
     <div class="cal-grid">${cells}</div>
-    <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span style="color:#4aa3ff">♠ NLH</span><span style="color:#ff6b4a">🥊 PKO</span><span style="color:#2ecc71">✅ Concluída</span><span style="color:#f8b70b">🏆 Final</span></div>
+    <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;flex-wrap:wrap"><span style="color:#4aa3ff">♠ NLH</span><span style="color:#ff6b4a">🥊 PKO</span><span style="color:#2ecc71">✅ Concluída</span><span style="color:#8e8e98">✖ Cancelada</span><span style="color:#f8b70b">🏆 Final</span></div>
 </div><div class="cal-side">
-    ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn">${s.status==="finished"?"✅ ":""}${s.name}${s.isFinal?" 🏆":""} <span style="font-size:13px;color:${s.type==="knockout"?"#ff6b4a":"#4aa3ff"}">${s.type==="knockout"?"🥊 PKO":"♠ NLH"}</span></div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
+    ${monthList.length?monthList.map(s=>`<div class="sgc" data-detail="${s.id}" style="cursor:pointer"><div class="sgh" style="pointer-events:none"><div style="flex:1"><div class="sgn"${s.status==="cancelled"?' style="text-decoration:line-through;opacity:.6"':""}>${s.status==="finished"?"✅ ":s.status==="cancelled"?"🚫 ":""}${s.name}${s.isFinal?" 🏆":""} <span style="font-size:13px;color:${s.type==="knockout"?"#ff6b4a":"#4aa3ff"}">${s.type==="knockout"?"🥊 PKO":"♠ NLH"}</span></div><div class="sgm">${fmtD(s.date)}${s.time?" às "+s.time:""}${s.location?" · "+s.location:""}</div></div><span style="color:var(--muted);font-size:18px">›</span></div></div>`).join(""):'<div class="empty">Nenhuma etapa neste mês.</div>'}
     <button class="btn by fw" id="btn-cal-sub" style="margin-top:8px">🔔 Assinar calendário (atualiza sozinho)</button>
     <button class="btn bo fw" id="btn-cal-export" style="margin-top:8px"${list.length?"":" disabled"}>📲 Adicionar ao calendário do aparelho (${list.length})</button>
   </div></div></div>`;
@@ -5320,8 +5321,8 @@ function renderStageDetail(sid){
   const upcoming = DB.stages.filter(x=>x.status==="upcoming");
   const isNext = upcoming.length>0 && upcoming[0].id===s.id;
   const live = isLive(s);
-  const badgeCls = s.isFinal?"bfin":s.status==="finished"?"bdone":live?"":"bnext";
-  const badgeLbl = s.isFinal?"🏆 Final":s.status==="finished"?"Encerrada":isNext?"Próxima":"Futura";
+  const badgeCls = s.status==="cancelled"?"bdone":s.isFinal?"bfin":s.status==="finished"?"bdone":live?"":"bnext";
+  const badgeLbl = s.status==="cancelled"?"Cancelada":s.isFinal?"🏆 Final":s.status==="finished"?"Encerrada":isNext?"Próxima":"Futura";
   const tipo = typeLbl(s.type);
 
   return `<div class="sec">
@@ -5367,6 +5368,8 @@ function renderStageDetail(sid){
         <button class="btn bo sm" data-launch="${s.id}" style="font-size:12px">${s.status==="finished"?"✏️ Editar Resultado":"▶ Lançar Resultado"}</button>
         <button class="btn bo sm" data-admin-manage-ins="${s.id}" style="font-size:12px">👥 Gerir Inscrições</button>
         ${s.status==="upcoming"?`<button class="btn bo sm" data-toggle-ins="${s.id}" style="font-size:12px">${s.allowInscriptions===false?"🔓 Abrir Inscrições":"🔒 Fechar Inscrições"}</button>`:""}
+        ${s.status==="upcoming"?`<button class="btn bo sm" data-cancel-stage="${s.id}" style="font-size:12px;border-color:var(--red);color:var(--red)">🚫 Cancelar Etapa</button>`:""}
+        ${s.status==="cancelled"?`<button class="btn bo sm" data-reactivate-stage="${s.id}" style="font-size:12px;border-color:var(--green);color:var(--green)">↩ Reativar Etapa</button>`:""}
         <button class="btn bo sm" data-buyin-mgmt="${s.id}" style="font-size:12px;border-color:var(--yellow);color:var(--yellow)">💰 Financeiro</button>
         <button class="btn bo sm" data-cashgame-mgmt="${s.id}" style="font-size:12px;border-color:var(--green);color:var(--green)">🃏 Cash Game</button>
         <button class="btn bo sm" data-open-clock="${s.id}" style="font-size:12px;border-color:var(--blue);color:var(--blue)">⏱ Relógio</button>
@@ -5376,6 +5379,7 @@ function renderStageDetail(sid){
 
     ${redrawUserCard(s)}
 
+    ${s.status==="cancelled"?`<div style="background:rgba(231,76,60,.1);border:1px solid rgba(231,76,60,.35);color:#e0867d;padding:12px 14px;border-radius:6px;font-size:14px;text-align:center;margin-bottom:12px">🚫 Esta etapa foi cancelada</div>`:""}
     <!-- Action buttons -->
     ${s.status==="upcoming"?`
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
@@ -10507,6 +10511,31 @@ function bindEvents(){
         showToast(newVal?"🔓 Inscrições abertas":"🔒 Inscrições fechadas","green");
         STAGE_DETAIL=sid; TAB="stages"; render();
       } catch(err){ showToast("Erro: "+err.message,"red"); }
+    });
+  });
+
+  // Cancelar / reativar etapa futura (admin): o registro fica guardado, só deixa de valer
+  const setStageStatus = async (sid, patch, okMsg) => {
+    try {
+      await seasonUpdate({ stages: sanitizeStages(DB.stages.map(x=>x.id===sid?{...x,...patch}:x)), updatedAt: serverTimestamp() });
+      const ls = DB.stages.find(x=>x.id===sid); if(ls) Object.assign(ls, patch);
+      showToast(okMsg,"green"); STAGE_DETAIL=sid; TAB="stages"; render();
+      syncPublicCalendar(false);
+    } catch(err){ showToast("Erro: "+err.message,"red"); }
+  };
+  document.querySelectorAll("[data-cancel-stage]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const st = DB.stages.find(x=>x.id===btn.dataset.cancelStage); if(!st) return;
+      const n = (st.inscriptions||[]).length;
+      if(!confirm("Cancelar "+st.name+" ("+fmtD(st.date)+")?"+(n?"\n\n"+n+" jogador(es) inscrito(s) continuam registrados, mas a etapa deixa de valer e as inscrições são fechadas.":"")+"\n\nVocê pode reativar depois.")) return;
+      setStageStatus(st.id, {status:"cancelled", allowInscriptions:false, cancelledAt:new Date().toISOString()}, "🚫 Etapa cancelada");
+    });
+  });
+  document.querySelectorAll("[data-reactivate-stage]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const st = DB.stages.find(x=>x.id===btn.dataset.reactivateStage); if(!st) return;
+      if(!confirm("Reativar "+st.name+"? Ela volta como etapa futura (inscrições continuam fechadas até você abrir).")) return;
+      setStageStatus(st.id, {status:"upcoming", cancelledAt:null}, "↩ Etapa reativada");
     });
   });
 
