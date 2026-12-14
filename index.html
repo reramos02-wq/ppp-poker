@@ -7907,7 +7907,7 @@ function renderAdminTools(){
   if(TOOLS_VIEW==="health")      return renderToolsHealth();
   if(TOOLS_VIEW==="diagnose")    return renderToolsDiagnose();
   if(TOOLS_VIEW==="audit")       return renderToolsAudit();
-  if(TOOLS_VIEW==="fin_ranking") return renderFinancialRanking();
+  if(TOOLS_VIEW==="fin_ranking" || TOOLS_VIEW.startsWith("fin_ranking_")) return renderFinancialRanking();
   if(TOOLS_VIEW==="photos")      return renderToolsPhotos();
   return renderToolsHome();
 }
