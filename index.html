@@ -8876,6 +8876,11 @@ function openResultModal(sid){
     if(!base.find(function(x){return x.uid===r.playerId;}))
       base.push({uid:r.playerId, pos:String(r.position), ko:String(r.knockouts||0)});
   });
+  // jogadores adicionados na hora (sem inscrição) que já têm queda salva no rascunho
+  draft.forEach(function(dr){
+    if(!base.find(function(x){return x.uid===dr.uid;}) && DB.players.find(function(p){return p.uid===dr.uid;}))
+      base.push({uid:dr.uid, pos:dr.pos==null?"":String(dr.pos), ko:String(dr.ko||0)});
+  });
   resultRows=base;
   drawResultModal();
 }
@@ -8899,6 +8904,7 @@ function drawResultModal(){
   var s=resultStage;
   var isKO=s.type==="knockout";
   var hasPublished=s.status==="finished";
+  var updPub=null;
   var maxPos=Math.max(resultRows.length,2);
 
   function takenBy(exceptUid){
@@ -8969,6 +8975,7 @@ function drawResultModal(){
           maxPos=Math.max(maxPos,resultRows.reduce(function(m,r){return Math.max(m,parseInt(r.pos)||0);},0));
           autoSaveDraft();
           rebuildList();
+          if(updPub)updPub();
         });
       })(row,ps,rd);
       rd.appendChild(ps);
@@ -9007,20 +9014,42 @@ function drawResultModal(){
   }
   var hint=document.createElement("div");
   hint.style.cssText="font-size:11px;color:var(--muted);margin-top:12px;margin-bottom:16px";
-  hint.textContent="Posi\u00e7\u00f5es j\u00e1 usadas ficam desativadas. Rascunho salvo automaticamente.";
+  hint.textContent="Posi\u00e7\u00f5es j\u00e1 usadas ficam desativadas. Rascunho salvo automaticamente. A etapa s\u00f3 \u00e9 encerrada quando o 1\u00ba colocado for lan\u00e7ado.";
   box.appendChild(hint);
   var btns=document.createElement("div");btns.className="row g8";
   var pubBtn=document.createElement("button");pubBtn.className="btn fw";pubBtn.style.cssText="background:var(--green);color:#000;font-size:15px;font-weight:900";
-  pubBtn.textContent=hasPublished?"\u2713 Atualizar Publica\u00e7\u00e3o":"\uD83C\uDFC1 Publicar Resultado";
+  function hasFirstPlace(){return resultRows.some(function(r){return parseInt(r.pos)===1;});}
+  updPub=function(){
+    var f=hasFirstPlace();
+    pubBtn.textContent=hasPublished?(f?"\u2713 Atualizar Publica\u00e7\u00e3o":"\u26A0 Falta o 1\u00ba colocado"):(f?"\uD83C\uDFC1 Encerrar etapa e publicar":"\uD83D\uDCBE Salvar quedas (etapa segue aberta)");
+  };
+  updPub();
   pubBtn.addEventListener("click",function(){
     clearTimeout(autoSaveTimer); // cancel pending draft save before publishing
     var filled=resultRows.filter(function(r){return r.pos&&parseInt(r.pos)>0;});
     if(!filled.length){showToast("Selecione pelo menos uma posição antes de publicar.","red");return;}
+    if(!hasFirstPlace()){
+      // Sem 1º colocado a etapa NÃO encerra: as quedas ficam salvas como rascunho (etapa continua "ao vivo").
+      if(hasPublished){showToast("Uma etapa encerrada precisa do 1º colocado.","red");return;}
+      DB.stages=DB.stages.map(function(st){return st.id===resultStage.id?Object.assign({},st,{draft:resultRows.map(function(r){return {uid:r.uid,pos:r.pos,ko:r.ko};})}):st;});
+      save();closeResultModal();render();
+      showToast("Quedas salvas ("+filled.length+"). A etapa segue aberta até o 1º colocado ser lançado.","green");
+      return;
+    }
     var results=filled.sort(function(a,b){return parseInt(a.pos)-parseInt(b.pos);}).map(function(r){return {playerId:r.uid,position:parseInt(r.pos),points:getPts(parseInt(r.pos)),knockouts:parseInt(r.ko)||0};});
     DB.stages=DB.stages.map(function(st){return st.id===resultStage.id?Object.assign({},st,{status:"finished",results:results,draft:null,publishedAt:st.publishedAt||Date.now()}):st;});
     save();closeResultModal();render();
   });
   btns.appendChild(pubBtn);
+  if(hasPublished&&!(s.results||[]).some(function(r){return parseInt(r.position)===1;})){
+    // etapa encerrada por engano (publicada só com as quedas): permite reabrir sem perder as posições
+    var reBtn=document.createElement("button");reBtn.className="btn bo";reBtn.style.cssText="border-color:var(--yellow);color:var(--yellow)";reBtn.textContent="\u21BA Reabrir etapa (sem 1\u00ba colocado)";
+    reBtn.addEventListener("click",function(){
+      DB.stages=DB.stages.map(function(st){return st.id===resultStage.id?Object.assign({},st,{status:"upcoming",results:[],draft:resultRows.map(function(r){return {uid:r.uid,pos:r.pos,ko:r.ko};}),publishedAt:null}):st;});
+      save();closeResultModal();render();showToast("Etapa reaberta. As quedas foram mantidas.","green");
+    });
+    btns.appendChild(reBtn);
+  }
   var closeBtn=document.createElement("button");closeBtn.className="btn bo";closeBtn.textContent="Fechar";closeBtn.addEventListener("click",closeResultModal);
   btns.appendChild(closeBtn);box.appendChild(btns);
 }
